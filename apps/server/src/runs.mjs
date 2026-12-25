@@ -51,6 +51,9 @@ function record(message, event) {
     case 'calculation':
       meta.reports.push(event.report);
       break;
+    case 'clarification':
+      (meta.clarifications ??= []).push(event.item);
+      break;
     case 'skill':
       meta.skill = event.name;
       break;

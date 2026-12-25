@@ -28,8 +28,11 @@ export function previousTurns(history, references, budget = 48000) {
     const files = prompt.meta.attachments ?? [];
     const links = files.map(attachmentPath);
     const artifacts = answer.meta.artifacts?.map((file) => file.path) ?? [];
+    const clarifications = answer.meta.clarifications ?? [];
     const question =
-      prompt.content + (links.length ? '\nRead-only attachments: ' + JSON.stringify(links) : '');
+      prompt.content +
+      (links.length ? '\nRead-only attachments: ' + JSON.stringify(links) : '') +
+      (clarifications.length ? '\nTask clarifications: ' + JSON.stringify(clarifications) : '');
     const result = answer.content + (artifacts.length ? '\nFiles: ' + JSON.stringify(artifacts) : '');
     const size = question.length + result.length;
     if (size > budget) break;

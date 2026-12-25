@@ -25,6 +25,10 @@ Follow-ups can reference earlier attachments by their conversation-specific path
 
 ## Scope and recovery
 
+If the model needs a decision, it can ask one question with up to six suggestions. Select a suggestion or type a reply and choose **Send answer**. The conversation stores the answer and passes it to the current model. File access and permission checks still apply. Pending questions and reviews are available again after a browser reload while the service is running.
+
+Choose **Request changes** to send alternative instructions during a model action review. The current action and any remaining calls in the same batch are skipped. The model receives your instructions and proposes a new plan in **Ask first** mode. Actions already completed remain in the workspace. **Decline** ends the task and keeps the optional reason local.
+
 - **Read only** exposes file lookup, calculations and reference tools. Changes to local documents require a write-capable mode.
 - **Ask first** displays proposed writes. A user can authorize an ordinary file change once, grant ordinary writes for the current conversation, choose a separate output copy for an edit or decline with a reason.
 - **Automatic** allows routine document writes. Code, deletion, command execution, memory changes and MCP calls still require explicit decisions.

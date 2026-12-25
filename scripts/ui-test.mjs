@@ -194,6 +194,50 @@ test('Search, rename, archive, project selection and settings in a narrow window
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 });
 
+test('Answer a question after reconnecting and request a different file before approval', async (t) => {
+  const remote = await gateway(t, ({ res, index }) => {
+    const calls = [
+      ['ask_user', { question: 'Which period?', options: ['Month', 'Quarter'] }],
+      ['write_text', { path: 'summary.txt', content: 'Quarter' }],
+      ['write_text', { path: 'other.txt', content: 'Quarter' }],
+    ];
+    const message = { role: 'assistant', content: 'Saved.' };
+    if (index < calls.length) {
+      const [name, args] = calls[index];
+      message.content = null;
+      message.tool_calls = [
+        { id: 'action' + index, type: 'function', function: { name, arguments: JSON.stringify(args) } },
+      ];
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message }] }));
+  });
+  const { page, send, click, done, folder } = await ui(
+    t,
+    { MEIAGENT_BASE_URL: remote.base, MEIAGENT_MODELS: 'model' },
+    { width: 390, height: 780 },
+  );
+  await page.locator('.models .menu-trigger').getByText('model', { exact: true }).waitFor();
+  await send('Prepare a report.');
+  await page.getByText('Which period?').waitFor();
+  await page.reload();
+  await click('Quarter');
+  assert.equal(await page.getByLabel('Câu trả lời của bạn').inputValue(), 'Quarter');
+  await click('Gửi câu trả lời');
+  await page.locator('.approval .path').getByText('summary.txt').waitFor();
+  await click('Đổi cách làm');
+  await page.getByLabel('Bạn muốn làm khác đi thế nào?').fill('Use other.txt');
+  await click('Gửi chỉ dẫn mới');
+  await page.locator('.approval .path').getByText('other.txt').waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await click('Cho phép một lần');
+  await done();
+  await page.reload();
+  await page.locator('.clarification').getByText('Use other.txt').waitFor();
+  assert.equal(existsSync(join(folder, 'summary.txt')), false);
+  assert.equal(readFileSync(join(folder, 'other.txt'), 'utf8'), 'Quarter');
+});
+
 test('Real model settings form, streaming, queue removal, skill selection and stop hotkey', async (t) => {
   const remote = await gateway(t, ({ res, path, req }) => {
     if ((path || req.url).endsWith('/models')) {

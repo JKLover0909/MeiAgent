@@ -558,6 +558,44 @@ button.chip:hover,
 }
 .approval .prompt-actions {
   margin-top: 12px;
+  flex-wrap: wrap;
+}
+.approval .question-text {
+  margin-top: 12px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.reply-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 12px;
+}
+.reply-options button {
+  height: auto;
+  min-height: 34px;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.reply-options [aria-pressed='true'] {
+  color: var(--green);
+  border-color: var(--green);
+}
+.clarify textarea {
+  display: block;
+  margin-top: 10px;
+}
+.clarification {
+  padding-left: 12px;
+  border-left: 2px solid var(--green);
+  margin-block: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.clarification small {
+  display: block;
+  margin-bottom: 3px;
 }
 .markdown {
   line-height: 1.72;

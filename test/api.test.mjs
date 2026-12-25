@@ -155,6 +155,83 @@ function stream(res, items) {
   res.end('data: [DONE]\r\n\r\n');
 }
 
+test('Questions accept text even in read-only mode and never grant a file permission', async (t) => {
+  const service = await gateway(t, ({ res, index }) => {
+    if (!index) {
+      const args = { question: 'Which month?', options: ['March', 'April', 'March'] };
+      stream(res, [
+        {
+          tool_calls: [
+            { id: 'month', function: { name: 'ask_user', arguments: JSON.stringify(args) } },
+            { id: 'later', function: { name: 'list_files', arguments: '{}' } },
+          ],
+        },
+      ]);
+    } else stream(res, [{ content: 'Month selected.' }]);
+  });
+  const { call, until } = await api(t, { MEIAGENT_BASE_URL: service.base, MEIAGENT_MODELS: 'test' });
+  const { initial: workspace } = await call('bootstrap');
+  const { id: thread } = await call('newThread', { workspace });
+  await call('run', { thread, text: 'Prepare a report', model: 'test', mode: 'read' });
+  const { approval } = await until(thread, (s) => s.approval);
+  assert.equal(approval.kind, 'question');
+  assert.deepEqual(approval.options, ['March', 'April']);
+  assert.equal(approval.remember, false);
+  const decide = (choice, text) => call('decide', { id: approval.id, thread, choice, text });
+  await assert.rejects(decide('thread'), /Unknown permission/);
+  await assert.rejects(decide('answer', '  '), /Enter a reply/);
+  await decide('answer', 'May');
+  const state = await until(thread, (s) => !s.running);
+  assert.deepEqual(state.messages.at(-1).meta.clarifications, [
+    { question: 'Which month?', text: 'May' },
+  ]);
+  const [answer, skipped] = service.seen[1].body.messages.slice(-2);
+  assert.deepEqual(JSON.parse(answer.content), { answer: 'May' });
+  assert.equal(JSON.parse(skipped.content).skipped, true);
+  await call('run', { thread, text: 'Use the same month', model: 'test' });
+  await until(thread, (s) => !s.running);
+  assert.match(service.seen[2].body.messages[1].content, /May/);
+});
+
+test('A revised automatic task cancels the original batch and waits for explicit review', async (t) => {
+  const service = await gateway(t, ({ res, index }) => {
+    const write = (path) => ({
+      id: path,
+      function: { name: 'write_text', arguments: JSON.stringify({ path, content: 'Report' }) },
+    });
+    if (index === 0) stream(res, [{ tool_calls: [write('draft.py'), write('unexpected.txt')] }]);
+    else if (index === 1) stream(res, [{ tool_calls: [write('summary.txt')] }]);
+    else stream(res, [{ content: 'Finished' }]);
+  });
+  const { call, until, folder } = await api(t, {
+    MEIAGENT_BASE_URL: service.base,
+    MEIAGENT_MODELS: 'demo',
+  });
+  const { initial: workspace } = await call('bootstrap');
+  const { id: thread } = await call('newThread', { workspace });
+  await call('run', { thread, text: 'Make a script', model: 'demo', mode: 'auto' });
+  const { approval } = await until(thread, (s) => s.approval);
+  assert.equal(approval.allowRevision, true);
+  await assert.rejects(
+    call('decide', { thread, id: approval.id, choice: 'answer', text: 'bad' }),
+    /Unknown permission/,
+  );
+  const text = 'Save the summary as plain text.';
+  await call('decide', { thread, id: approval.id, choice: 'revise', text });
+  const next = await until(thread, (s) => s.approval?.path === 'summary.txt');
+  const messages = service.seen[1].body.messages;
+  assert.deepEqual(messages.at(-1), { role: 'user', content: text });
+  assert.equal(JSON.parse(messages.at(-2).content).skipped, true);
+  assert.equal(JSON.parse(messages.at(-3).content).executed, false);
+  assert.match(messages[0].content, /Permission mode: ask/);
+  assert.equal(existsSync(join(folder, 'summary.txt')), false);
+  await call('decide', { thread, id: next.approval.id, choice: 'allow' });
+  await until(thread, (s) => !s.running);
+  assert.equal(readFileSync(join(folder, 'summary.txt'), 'utf8'), 'Report');
+  assert.equal(existsSync(join(folder, 'draft.py')), false);
+  assert.equal(existsSync(join(folder, 'unexpected.txt')), false);
+});
+
 test('A model can propose workspace skills only after review, including in automatic mode', async (t) => {
   const skill = { name: 'Check summary', prompt: 'Compare the supplied totals with their source rows.' };
   const remote = await gateway(t, ({ res, index }) => {

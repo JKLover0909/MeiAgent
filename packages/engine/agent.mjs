@@ -87,6 +87,7 @@ async function promptWithFiles(ctx, text) {
 }
 
 async function runModel(ctx, input, tools, skill) {
+  ctx.canRevise = true;
   const { text, model, history } = input;
   const config = ctx.connection;
   requireThat(config.models.includes(model), 'Choose a configured model');
@@ -111,23 +112,41 @@ async function runModel(ctx, input, tools, skill) {
     if (!reply.tool_calls?.length) return;
     if (reply.content) ctx.emit({ type: 'text', text: '\n\n' });
     messages.push(reply);
+    let revision;
+    let skipRemaining = false;
     for (const call of reply.tool_calls) {
       requireThat(
         ++callCount <= 40,
         'Action limit reached. Review progress and continue in a new message.',
       );
       let result;
-      try {
-        const args = JSON.parse(call.function.arguments || '{}');
-        result = await tools.invoke(call.function.name, args);
-      } catch (error) {
-        ctx.signal.throwIfAborted();
-        if (error.code === 'declined') throw error;
-        result = { error: publicError(error) };
+      if (skipRemaining) {
+        result = { skipped: true, reason: 'User input changed the task. Reconsider this step.' };
+      } else {
+        try {
+          const args = JSON.parse(call.function.arguments || '{}');
+          result = await tools.invoke(call.function.name, args);
+          if (call.function.name === 'ask_user') skipRemaining = true;
+        } catch (error) {
+          ctx.signal.throwIfAborted();
+          if (error.code === 'declined') throw error;
+          if (error.code === 'revised') {
+            revision = error.message;
+            skipRemaining = true;
+            result = {
+              executed: false,
+              reason: 'User requested a different action. Wait for the new instructions.',
+            };
+          } else result = { error: publicError(error) };
+        }
       }
       messages.push({ role: 'tool', tool_call_id: call.id, content: trimResult(result) });
     }
     if (ctx.images.length) messages.push({ role: 'user', content: imageParts(ctx.images) });
+    if (revision) {
+      messages[0].content = instruction(ctx, skill);
+      messages.push({ role: 'user', content: revision });
+    }
   }
   throw new AppError('Maximum model turns reached. Review the generated files.');
 }

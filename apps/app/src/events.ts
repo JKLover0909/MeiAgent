@@ -44,6 +44,9 @@ export function applyEvent(current: Conversation, event: RunEvent): Conversation
     case 'decision':
       next.approval = undefined;
       break;
+    case 'clarification':
+      meta.clarifications = [...(meta.clarifications || []), event.item];
+      break;
     case 'artifact':
       meta.artifacts = [...(meta.artifacts || []), event.artifact];
       break;

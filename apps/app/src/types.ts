@@ -109,6 +109,7 @@ export type Report = {
     }
 );
 export type Artifact = { path: string; size: number; sha256?: string };
+type Clarification = { question?: string; text: string };
 export type Message = {
   id: string;
   role: 'assistant' | 'user';
@@ -123,6 +124,7 @@ export type Message = {
     mode: Mode;
     steps?: Step[];
     notices?: string[];
+    clarifications?: Clarification[];
     elapsed?: number;
     confidence?: 'low';
     artifacts?: Artifact[];
@@ -130,7 +132,7 @@ export type Message = {
     reports?: Report[];
   };
 };
-export type Decision = 'allow' | 'deny' | 'thread' | 'copy';
+export type Decision = 'allow' | 'deny' | 'thread' | 'copy' | 'answer' | 'revise';
 export type Approval = {
   id: string;
   thread: string;
@@ -140,6 +142,8 @@ export type Approval = {
   destination?: string;
   remember: boolean;
   allowCopy: boolean;
+  allowRevision?: boolean;
+  options?: string[];
   size?: number;
 };
 export type Queued = { id: string; text: string; review?: boolean };
@@ -219,6 +223,7 @@ export type RunEvent = (
   | { type: 'calculation'; report: Report }
   | { type: 'approval'; request: Approval }
   | { type: 'decision'; choice: Decision }
+  | { type: 'clarification'; item: Clarification }
   | { type: 'queue'; queue: Queued[] }
   | { type: 'todos'; items: Task[] }
   | { type: 'finish'; answer: Message }

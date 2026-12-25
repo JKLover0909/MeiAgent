@@ -28,6 +28,15 @@ export function createTools(ctx) {
     handlers.set(name, { schema, run });
   }
   addFileTools(add, ctx);
+  add(
+    'ask_user',
+    'Ask one short question when a missing decision blocks the task. Offer optional choices. Send this call alone. A reply clarifies the task and grants no permissions. Never request secrets.',
+    {
+      question: z.string().trim().min(1).max(600),
+      options: z.array(z.string().trim().min(1).max(120)).max(6).optional(),
+    },
+    (args) => ctx.approvals.ask(ctx, args),
+  );
   add('todo_list', 'Review the current task checklist.', {}, () => ctx.db.thread(ctx.thread.id).todos);
   add(
     'todo_update',
@@ -134,6 +143,9 @@ export function createTools(ctx) {
       const result = await entry.run(args);
       status = 'done';
       return result;
+    } catch (error) {
+      if (error.code === 'revised' || error.code === 'declined') status = 'stopped';
+      throw error;
     } finally {
       ctx.emit({ type: 'step', name, path, status });
     }

@@ -27,6 +27,7 @@ const MarkdownView = lazy(async () => ({ default: (await import('./Markdown')).M
 function Steps({ items }: { items: Step[] }) {
   const { t } = useLocale();
   const names: Record<string, string> = {
+    ask_user: t('Hỏi thêm', 'Ask a question', '質問する'),
     list_files: t('Xem danh sách tệp', 'List files', 'ファイル一覧'),
     read_file: t('Đọc tệp', 'Read file', 'ファイルを読む'),
     find_files: t('Tìm tệp', 'Find files', 'ファイルを検索'),
@@ -167,6 +168,12 @@ function Answer({ item, question }: { item: Message; question: Message }) {
         </small>
       </div>
       {!!meta.steps?.length && <Steps items={meta.steps} />}
+      {meta.clarifications?.map((item, index) => (
+        <div key={index} className="clarification">
+          <small>{item.question || t('Chỉ dẫn mới', 'New instructions', '新しい指示')}</small>
+          {item.text}
+        </div>
+      ))}
       {meta.notices?.map((notice, index) => (
         <div className="notice" key={index}>
           <CircleAlert />
@@ -341,7 +348,10 @@ export function Transcript() {
       {away && (
         <ToolButton label={t('Đến cuối', 'Scroll down', '下へ')} className="jump" onClick={end}>
           <ArrowDown />
-          {chat.approval && t('Chờ duyệt', 'Review', '承認待ち')}
+          {chat.approval &&
+            (chat.approval.kind === 'question'
+              ? t('Trả lời', 'Answer', '回答')
+              : t('Chờ duyệt', 'Review', '承認待ち'))}
         </ToolButton>
       )}
     </div>
