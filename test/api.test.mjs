@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { api, gateway } from './helpers/http.mjs';
 import { readOffice } from '../packages/documents/office.mjs';
+import { readWorkbook } from '../packages/workbook/sheets.mjs';
 
 test('loopback API requires a session, checks origin and isolates attachments by thread', async (t) => {
   const { call, origin, headers } = await api(t);
@@ -115,6 +116,36 @@ test('offline approvals, queue, alternate copy and cancellation through the norm
   await call('stop', { thread });
   assert.equal((await until(thread, (s) => !s.running)).messages.at(-1).meta.status, 'stopped');
   assert.equal(existsSync(join(folder, 'never.txt')), false);
+});
+
+test('Offline totals cover twelve workspace files and export beyond the preview', async (t) => {
+  const { call, folder, until } = await api(t);
+  const { initial: workspace } = await call('bootstrap');
+  const { id: thread } = await call('newThread', { workspace });
+  const inputs = Array.from({ length: 12 }, (_, i) => {
+    const file = 'month ' + (i + 1) + '.csv';
+    const rows = Array.from({ length: 120 }, (_, n) => ['ID' + n, i + 1, 'kg'].join(','));
+    writeFileSync(join(folder, file), ['Key,Cost,Unit', ...rows].join('\n'));
+    return file;
+  });
+  const text = ['/sum | Cost | Key | year.xlsx', ...inputs].join('\n');
+  await call('run', { thread, text, model: 'local', mode: 'read' });
+  const first = await until(thread, (s) => !s.running);
+  assert.equal(first.messages.at(-1).meta.status, 'error');
+  const output = join(folder, 'year.xlsx');
+  assert.equal(existsSync(output), false);
+  await call('run', { thread, text, model: 'local' });
+  const pending = await until(thread, (s) => s.approval);
+  await call('decide', { thread, id: pending.approval.id, choice: 'allow' });
+  const done = await until(thread, (s) => !s.running);
+  const reply = done.messages.at(-1);
+  assert.match(reply.content, /100\/120/);
+  assert.equal(reply.meta.sources.length, 12);
+  const [totals, evidence] = await readWorkbook(readFileSync(output));
+  assert.equal(totals.rows.length, 121);
+  assert.deepEqual(totals.rows[120], ['ID119', 78, 12, 'kg']);
+  assert.equal(evidence.rows.length, 13);
+  assert.equal(evidence.rows[12][8], 120);
 });
 
 function stream(res, items) {

@@ -330,6 +330,44 @@ test('Sign in to Meibook, send a question, sign out and clear the account indica
   assert.equal(remote.active(), false);
 });
 
+test('Sum reads all attachments, splits currencies and exports results with sources', async (t) => {
+  const { page, input, click, folder, done, dialog, send, escape } = await ui(t);
+  const report = join(folder, 'sales.xlsx');
+  const picker = page.waitForEvent('filechooser');
+  await input.press('Control+u');
+  await (
+    await picker
+  ).setFiles(
+    ['Team,Cost,CCY\nA,15,USD\nA,12,JPY', 'Team,Cost,CCY\nA,8,USD\nA,?,JPY'].map((csv) => ({
+      name: 'sale.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csv),
+    })),
+  );
+  await page.locator('.composer .chip').nth(1).waitFor();
+  await send('/sum | Cost | Team | sales.xlsx | CCY');
+  await page.locator('.approval').waitFor();
+  assert(!existsSync(report));
+  await click('Cho phép một lần');
+  await done();
+  await page.locator('.markdown td').getByText('23', { exact: true }).waitFor();
+  await page.getByText(/Đã bỏ qua 1 dòng/).waitFor();
+  await page.locator('.calculation summary').click();
+  await page.locator('.calculation td').getByText('12 JPY').waitFor();
+  assert.equal(await page.locator('.evidence').count(), 2);
+  await page.locator('.source').nth(1).click();
+  await dialog.locator('.data-grid').getByText('8', { exact: true }).waitFor();
+  await escape();
+  const [result, evidence] = await readWorkbook(readFileSync(report));
+  assert.deepEqual(result.rows.slice(1), [
+    ['A', 23, 2, 'USD'],
+    ['A', 12, 1, 'JPY'],
+  ]);
+  assert.equal(evidence.rows.length, 3);
+  assert.equal(evidence.rows[2][9], 1);
+  assert.equal(evidence.rows[1][0], 'sale.csv');
+});
+
 test('Comparing tables links back to the source row and exports all keys after approval', async (t) => {
   const { page, input, click, folder, done, dialog } = await ui(t);
   const rows = Array.from({ length: 140 }, (_, i) => 'SKU-' + i + ',' + (i + 1));

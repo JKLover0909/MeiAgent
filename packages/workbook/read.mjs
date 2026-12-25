@@ -152,6 +152,10 @@ function readSheet(bytes, name, context) {
 }
 
 export async function readWorkbook(bytes, type = 'xlsx') {
+  return parseWorkbook(bytes, type);
+}
+
+export function parseWorkbook(bytes, type = 'xlsx') {
   if (type === 'csv' || type === 'tsv') {
     let cells = 0,
       rows;

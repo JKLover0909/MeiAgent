@@ -169,6 +169,29 @@ export function findColumn(headers, input) {
   return index;
 }
 
+const unitHeading =
+  /^(?:unit of measure|unit|uom|currency|đvt|đơn vị(?: tính)?|tiền tệ|đơn vị tiền tệ|単位|通貨)$/iu;
+
+export function findUnitColumn(headers, requested, excluded) {
+  if (requested) {
+    const index = findColumn(headers, requested);
+    requireThat(!excluded.includes(index), 'Use a separate column for units');
+    return index;
+  }
+  const candidates = headers.flatMap((name, index) =>
+    !excluded.includes(index) &&
+    unitHeading.test(
+      String(name ?? '')
+        .normalize('NFC')
+        .trim(),
+    )
+      ? [index]
+      : [],
+  );
+  requireThat(candidates.length <= 1, 'Select the column that gives units for this amount');
+  return candidates[0];
+}
+
 export function selectRows(sheet, { headerRow = 1, filters = [] } = {}) {
   const get = evaluateCells(sheet);
   const headers = sheet.rows[headerRow - 1] || [];
@@ -210,22 +233,36 @@ export function addAmount(stat, value) {
 
 export function calculate(
   sources,
-  { operation = 'sum', column: field, groupBy, filters = [], headerRow = 1 },
+  { operation = 'sum', column: field, groupBy, unit, filters = [], headerRow = 1 },
 ) {
   const groups = new Map(),
     evidence = [];
+  const paths = new Set();
+  const numericOnly = !['count', 'distinct'].includes(operation);
+  let hasUnits;
   requireThat(
     ['sum', 'count', 'average', 'min', 'max', 'distinct'].includes(operation),
     'Unknown operation',
   );
   for (const { path, sheet } of sources) {
+    const identity = path.normalize('NFC').toLowerCase();
+    requireThat(!paths.has(identity), 'A file was selected more than once: ' + path);
+    paths.add(identity);
     const { get, headers, indices } = selectRows(sheet, { headerRow, filters });
     const target = field ? findColumn(headers, field) : undefined;
     const grouping = groupBy ? findColumn(headers, groupBy) : undefined;
     requireThat(operation === 'count' || target !== undefined, 'Choose a value column');
+    const unitIndex = numericOnly || unit ? findUnitColumn(headers, unit, [target]) : undefined;
+    hasUnits ??= unitIndex !== undefined;
+    requireThat(
+      hasUnits === (unitIndex !== undefined),
+      'Select a unit column present in every input file',
+    );
     const source = {
       path,
       sheet: sheet.name,
+      column: field,
+      unit: unitIndex === undefined ? undefined : String(headers[unitIndex] || unit),
       first: headerRow + 1,
       last: sheet.rows.length,
       matched: 0,
@@ -237,16 +274,22 @@ export function calculate(
       const group = grouping === undefined ? 'Total' : String(get(grouping, row) ?? '');
       const value = target === undefined ? 1 : get(target, row);
       const numeric = number(value);
-      if (
-        value === null ||
-        value === '' ||
-        (numeric === null && !['count', 'distinct'].includes(operation))
-      ) {
+      if (value == null || value === '' || (numeric === null && numericOnly)) {
         source.nonNumeric++;
         continue;
       }
+      let unitValue;
+      if (unitIndex !== undefined) {
+        unitValue = String(get(unitIndex, row) ?? '')
+          .normalize('NFC')
+          .trim();
+        requireThat(unitValue, 'Missing unit in ' + path + ' at row ' + (row + 1));
+      }
+      const key = JSON.stringify([group, unitValue]);
       source.used++;
-      const stat = groups.get(group) ?? {
+      const stat = groups.get(key) ?? {
+        group,
+        unit: unitIndex === grouping ? undefined : unitValue,
         count: 0,
         sum: 0,
         correction: 0,
@@ -255,23 +298,65 @@ export function calculate(
         unique: new Set(),
       };
       stat.count++;
-      if (numeric != null) {
+      if (numericOnly) {
         addAmount(stat, numeric);
         stat.min = Math.min(stat.min, numeric);
         stat.max = Math.max(stat.max, numeric);
       }
       if (operation === 'distinct') stat.unique.add(value);
-      groups.set(group, stat);
+      groups.set(key, stat);
+      requireThat(groups.size <= 10000, 'Too many groups. Refine your filters.');
     }
     evidence.push(source);
   }
-  requireThat(groups.size <= 10000, 'Too many groups. Refine your filters.');
-  const results = Array.from(groups, ([group, stat]) => {
+  const results = Array.from(groups.values(), (stat) => {
     let value = stat[operation];
     if (operation === 'average') value = stat.sum / stat.count;
     if (operation === 'distinct') value = stat.unique.size;
     requireThat(Number.isFinite(value), 'Result is outside the supported range');
-    return { group, value: Number(value.toPrecision(15)), rows: stat.count };
+    const result = { group: stat.group, value: Number(value.toPrecision(15)), rows: stat.count };
+    if (stat.unit) result.unit = stat.unit;
+    return result;
   });
   return { operation, column: field, groupBy, filters, results, evidence };
+}
+
+export function calculationSheets(report) {
+  const units = report.results.some((r) => r.unit);
+  const rows = [
+    [report.groupBy || 'Group', report.operation, 'Rows', ...(units ? ['Unit'] : [])],
+    ...report.results.map((r) => [r.group, r.value, r.rows, ...(units ? [r.unit ?? ''] : [])]),
+  ];
+  const sources = [
+    [
+      'File',
+      'Sheet',
+      'Value',
+      'Group',
+      'Unit',
+      'First row',
+      'Last row',
+      'Matched',
+      'Used',
+      'Excluded',
+      'Filters',
+    ],
+    ...report.evidence.map((e) => [
+      e.attachmentId ? e.path.split('/').at(-1) : e.path,
+      e.sheet,
+      report.column ?? '',
+      report.groupBy ?? '',
+      e.unit ?? '',
+      e.first,
+      e.last,
+      e.matched,
+      e.used,
+      e.nonNumeric,
+      JSON.stringify(report.filters),
+    ]),
+  ];
+  return [
+    { name: 'Results', rows },
+    { name: 'Sources', rows: sources },
+  ];
 }

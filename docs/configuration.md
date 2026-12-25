@@ -54,6 +54,27 @@ A connected model can also propose a skill with the `create_skill` tool. The app
 - Each conversation runs one task at a time with up to 12 waiting messages. A new message during a pending permission request declines that request. Ctrl+Enter interrupts the running task. Stop clears the remaining queue. Review requests expire after five minutes.
 - A task can use up to 16 model turns and 40 tool calls. Tool outputs and older conversation history are shortened for the model. The local transcript retains the original messages.
 
+## Combining tables
+
+Use `/sum budget.xlsx | Amount | Team` to total the first sheet by team. Leave the path empty to use **all** spreadsheet attachments in the message. The following example writes a workbook with a separate total for each team and currency.
+
+```text
+/sum | Amount | Team | totals.xlsx | Currency
+```
+
+To work with up to 25 files in the project, list their relative paths on separate lines. When provided, these paths select the inputs. Each file should appear once.
+
+```text
+/sum | Qty | Product | stock.xlsx | Unit
+North/stock.csv
+South/stock.xlsx
+Central/stock.tsv
+```
+
+The group, output and unit fields are optional. Keep the separators for fields you skip. Numeric calculations recognize common unit headings in English, Vietnamese and Japanese. Specify the column if the header is unusual or several units are present. A missing unit on a numeric row or a unit column missing in one of the tables stops the calculation. When all inputs lack a recognized unit column, check that their values share a unit before using the result.
+
+The transcript shows up to 100 groups and flags skipped values. An approved export contains every group in **Results** and the files, columns, filters and row counts in **Sources**. The model can apply filters and request more result pages.
+
 ## Comparing tables
 
 Use `/compare plan.csv | actual.csv | SKU | Amount` with the identifiers and amounts in the first sheet of each file. Add `| review.xlsx` to export all results and a second sheet of sources. To compare two attachments in message order, use `/compare | | SKU | Amount`. The model tool also accepts different headers, sheet names, filters and header row numbers on each side. Use `@B` to select a column with a duplicate heading.

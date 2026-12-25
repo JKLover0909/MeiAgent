@@ -116,6 +116,7 @@ export function Calculation({ report }: { report: Report }) {
             {input.path.split('/').at(-1)} · {input.sheet}{' '}
             {input.first <= input.last && input.first + '–' + input.last}{' '}
             {input.column && '· ' + input.column}
+            {input.unit && ' · ' + input.unit}
           </strong>
           <small>
             {t('Đã dùng', 'Used', '使用')} {input.used}/{input.matched} ·{' '}
@@ -147,6 +148,15 @@ export function Calculation({ report }: { report: Report }) {
         </>
       ) : (
         <div className="table-scroll">
+          {!!report.filters?.length && (
+            <small>
+              {t('Bộ lọc', 'Filters', 'フィルター')}
+              {' · '}
+              {report.filters
+                .map(({ column, op, value }) => [column, op, String(value)].join(' '))
+                .join(' · ')}
+            </small>
+          )}
           <table>
             <thead>
               <tr>
@@ -159,7 +169,10 @@ export function Calculation({ report }: { report: Report }) {
               {report.results.map((item, i) => (
                 <tr key={i}>
                   <td>{item.group}</td>
-                  <td>{number.format(item.value)}</td>
+                  <td>
+                    {number.format(item.value)}
+                    {item.unit && ' ' + item.unit}
+                  </td>
                   <td>{number.format(item.rows)}</td>
                 </tr>
               ))}

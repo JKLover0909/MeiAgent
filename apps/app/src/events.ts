@@ -51,7 +51,10 @@ export function applyEvent(current: Conversation, event: RunEvent): Conversation
       if (
         (meta.sources?.length || 0) < 80 &&
         !meta.sources?.some(
-          (item) => item.label === event.source.label && item.location === event.source.location,
+          (item) =>
+            item.label === event.source.label &&
+            item.location === event.source.location &&
+            item.attachmentId === event.source.attachmentId,
         )
       ) {
         meta.sources = [...(meta.sources || []), event.source];

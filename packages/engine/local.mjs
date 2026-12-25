@@ -74,6 +74,7 @@ function help(t) {
       '`/read path`',
       '`/search text`',
       '`/sum data.xlsx | Amount | Group`',
+      '`/sum | Amount | Group | totals.xlsx | Unit`',
       '`/compare plan.xlsx | actual.xlsx | SKU | Amount`',
       '`/write notes.md`',
       '`/word report.docx`',
@@ -128,18 +129,59 @@ export async function runLocal(ctx, text, { invoke }) {
     return summary[ctx.settings.language] + (file ? '\n\n' + t[0] + ' `' + file.path + '`.' : '');
   }
   if (action === 'sum') {
-    const [path, column, groupBy] = arg.split('|').map((part) => part.trim());
-    requireThat((path || firstFile) && column, '/sum data.xlsx | Amount | Group');
+    const [path, column, groupBy, output, unit, ...extra] = arg.split('|').map((part) => part.trim());
+    const paths = [path, ...rest].map((line) => line.trim()).filter(Boolean);
+    if (!paths.length) paths.push(...ctx.attachments.map((file) => file.virtualPath));
+    requireThat(
+      paths.length && column && !extra.length,
+      '/sum data.xlsx | Amount | Group | totals.xlsx | Unit',
+    );
     const result = await invoke('spreadsheet_calculate', {
       operation: 'sum',
-      paths: [path || firstFile],
+      paths,
       column,
       groupBy: groupBy || undefined,
+      unit: unit || undefined,
+      output: output || undefined,
     });
-    return table(
-      [groupBy || t[11], column, t[10]],
-      result.results.map((r) => [r.group, r.value, r.rows]),
-    );
+    const units = result.results.some((r) => r.unit);
+    const language = ctx.settings.language;
+    const unitLabel = { vi: 'Đơn vị', en: 'Unit', ja: '単位' };
+    const excluded = result.evidence.reduce((n, source) => n + source.nonNumeric, 0);
+    const lines = [];
+    if (result.results.length)
+      lines.push(
+        table(
+          [groupBy || t[11], column, ...(units ? [unitLabel[language]] : []), t[10]],
+          result.results.map((r) => [
+            groupBy ? r.group : t[11],
+            r.value,
+            ...(units ? [r.unit] : []),
+            r.rows,
+          ]),
+        ),
+      );
+    else lines.push(t[1]);
+    if (excluded)
+      lines.push(
+        {
+          vi: `Đã bỏ qua ${excluded} dòng trống hoặc có giá trị không hợp lệ.`,
+          en: `Skipped ${excluded} rows with empty or invalid values.`,
+          ja: `空欄または無効な値の ${excluded} 行を除外しました。`,
+        }[language],
+      );
+    if (result.nextOffset) {
+      const count = result.results.length + '/' + result.groups;
+      lines.push(
+        {
+          vi: `Hiển thị ${count} nhóm.`,
+          en: `Showing ${count} groups.`,
+          ja: `${count} グループを表示中。`,
+        }[language],
+      );
+    }
+    if (result.file) lines.push(t[0] + ' `' + result.file.path + '`.');
+    return lines.join('\n\n');
   }
   if (['write', 'word', 'excel', 'slides'].includes(action)) {
     requireThat(arg && content, 'Enter a file name on the first line and the content on the next lines.');

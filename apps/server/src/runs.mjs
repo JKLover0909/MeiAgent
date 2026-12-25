@@ -39,7 +39,12 @@ function record(message, event) {
     case 'source':
       if (
         meta.sources.length < 80 &&
-        !meta.sources.some((s) => s.label === event.source.label && s.location === event.source.location)
+        !meta.sources.some(
+          (s) =>
+            s.label === event.source.label &&
+            s.location === event.source.location &&
+            s.attachmentId === event.source.attachmentId,
+        )
       )
         meta.sources.push(event.source);
       break;

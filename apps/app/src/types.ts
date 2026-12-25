@@ -97,7 +97,7 @@ export type Report = {
 } & (
   | {
       operation: 'sum' | 'average' | 'min' | 'max' | 'count' | 'distinct';
-      results: { group: string; value: number; rows: number }[];
+      results: { group: string; value: number; rows: number; unit?: string }[];
       filters?: { column: string; op: string; value: unknown }[];
     }
   | {

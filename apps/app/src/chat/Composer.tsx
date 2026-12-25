@@ -24,13 +24,16 @@ import type { Mode, Skill } from '../types';
 import { useDraft } from './useDraft';
 import { Greeting, Starters } from './Starters';
 
-function useCommands() {
+function useCommands(attached: boolean) {
   const { t } = useLocale();
   return [
     ['/list', t('Liệt kê tệp', 'List files', 'ファイル一覧')],
     ['/read ', t('Đọc tệp', 'Read file', '読み込み')],
     ['/search ', t('Tìm trong tài liệu', 'Search documents', '資料を検索')],
-    ['/sum data.xlsx | Amount | Group', t('Tính tổng', 'Sum a column', '合計')],
+    [
+      attached ? '/sum | Amount | Group' : '/sum data.xlsx | Amount | Group',
+      t('Tính tổng', 'Sum a column', '合計'),
+    ],
     [
       '/compare plan.xlsx | actual.xlsx | SKU | Amount',
       t('Đối chiếu hai bảng', 'Compare tables', '表の照合'),
@@ -65,7 +68,7 @@ function Controls({
     read: t('Chỉ tra cứu và phân tích', 'Search and analyze files', '検索と分析のみ'),
     auto: t('Cho phép ghi tài liệu', 'Allow document writes', '文書の書き込みを許可'),
   };
-  const commands = useCommands();
+  const commands = useCommands(draft.attachments.length > 0);
   return (
     <>
       <Menu label={t('Thêm', 'Add', '追加')} icon={<Plus />} up align="left" className="plus">
@@ -195,7 +198,7 @@ export function Composer({ ref, empty }: { ref: Ref<Editor>; empty: boolean }) {
   const canSend = !pending && !!text.trim();
   const [index, select] = useState(0);
   const [hidden, dismiss] = useState(false);
-  const commands = useCommands();
+  const commands = useCommands(draft.attachments.length > 0);
   const options =
     !hidden && !model.startsWith('book:') && /^\/[a-z]*$/i.test(text)
       ? commands.filter(

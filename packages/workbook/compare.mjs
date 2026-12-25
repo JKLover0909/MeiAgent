@@ -1,7 +1,6 @@
 import { requireThat } from '../protocol/errors.mjs';
-import { addAmount, findColumn, number, selectRows } from './analysis.mjs';
+import { addAmount, findColumn, findUnitColumn, number, selectRows } from './analysis.mjs';
 
-const unitName = /^(?:unit of measure|unit|uom|currency|đvt|đơn vị(?: tính)?|tiền tệ|単位|通貨)$/iu;
 const keyText = (value) =>
   String(value ?? '')
     .normalize('NFC')
@@ -18,11 +17,7 @@ function indexSheet(input) {
   const id = findColumn(headers, key);
   const amount = findColumn(headers, column);
   requireThat(id !== amount, 'Choose a different column for the key and amount');
-  const candidates = headers.flatMap((name, i) =>
-    i !== id && i !== amount && unitName.test(keyText(name)) ? [i] : [],
-  );
-  requireThat(unit || candidates.length <= 1, 'Select the column that gives units for this amount');
-  const unitIndex = unit ? findColumn(headers, unit) : candidates[0];
+  const unitIndex = findUnitColumn(headers, unit, [id, amount]);
   const groups = new Map();
   const evidence = {
     path,

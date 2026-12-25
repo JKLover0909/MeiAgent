@@ -40,6 +40,7 @@ The local tools profile supports direct commands and document search offline. A 
 | Read a document | `/read meeting.docx` |
 | Search local documents | `/search delivery date` |
 | Group a total by team | `/sum budget.xlsx \| Cost \| Team` |
+| Combine attached tables and export totals by currency | `/sum \| Cost \| Team \| totals.xlsx \| Currency` |
 | Compare two tables by key and save the report | `/compare plan.xlsx \| actual.xlsx \| SKU \| Amount \| review.xlsx` |
 | Create text, Word or Excel | `/write notes.md`, `/word brief.docx`, `/excel data.xlsx` followed by text or CSV on the next lines |
 | Create slides | `/slides review.pptx` followed by slide titles and points, with `---` on a line between slides |

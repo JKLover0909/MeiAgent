@@ -3,8 +3,9 @@ import { requireThat } from '../protocol/errors.mjs';
 import { validPath, extension, fingerprint } from '../workspace/files.mjs';
 import { plainText, preview, searchDocuments } from '../documents/read.mjs';
 import { createWord, createSlides, editOffice } from '../documents/office.mjs';
-import { createWorkbook, editWorkbook, readWorkbook } from '../workbook/sheets.mjs';
-import { calculate, previewSheet } from '../workbook/analysis.mjs';
+import { createWorkbook, editWorkbook } from '../workbook/sheets.mjs';
+import { parseWorkbook } from '../workbook/read.mjs';
+import { calculate, calculationSheets, previewSheet } from '../workbook/analysis.mjs';
 import { compareSheets, comparisonSheets } from '../workbook/compare.mjs';
 
 const path = z.string().min(1).max(800);
@@ -145,14 +146,23 @@ async function edit(ctx, args, type) {
   const saved = await save(ctx, target, result.bytes, existing, args);
   return { ...saved, changes: result.count };
 }
-async function workbook(ctx, name, sheetName) {
+function workbook(ctx, name, sheetName) {
   const file = ctx.references.get(name)?.name || name;
   const ext = extension(file);
   requireThat(['.csv', '.tsv', '.xlsx'].includes(ext), 'Select an XLSX, CSV or TSV file');
-  const tabs = await readWorkbook(sourceFile(ctx, name), ext.slice(1));
+  const tabs = parseWorkbook(sourceFile(ctx, name), ext.slice(1));
   const tab = sheetName ? tabs.find((item) => item.name === sheetName) : tabs[0];
   requireThat(tab, 'Worksheet not found');
   return { tabs, tab };
+}
+
+// Stream one worksheet into the accumulator at a time, even for large multi-file tasks.
+function* calculationInputs(ctx, { paths, sheet }) {
+  for (const path of paths) {
+    ctx.signal.throwIfAborted();
+    const { tab } = workbook(ctx, path, sheet);
+    yield { path, sheet: tab };
+  }
 }
 function requireText(path) {
   validPath(path);
@@ -448,7 +458,7 @@ export function addFileTools(add, ctx) {
       limit: z.number().int().min(1).max(150).optional(),
     },
     async ({ path, sheet, start = 1, limit = 25 }) => {
-      const { tabs, tab } = await workbook(ctx, path, sheet);
+      const { tabs, tab } = workbook(ctx, path, sheet);
       const result = previewSheet(tab, start - 1, limit, 64);
       source(ctx, path, tab.name + '!' + start + '–' + (start + result.rows.length - 1));
       return { ...result, tabs: tabs.map((tab) => ({ name: tab.name, rows: tab.rows.length })) };
@@ -456,35 +466,22 @@ export function addFileTools(add, ctx) {
   );
   add(
     'spreadsheet_calculate',
-    'Aggregate full sheets with compatible units. Use header names or @A addresses. Page with resultOffset=nextOffset. Optional single XLSX export includes all groups.',
+    'Aggregate full sheets by group and unit. Set unit to the currency or measurement column. Never combine different units. Use header names or @A addresses. Page with resultOffset=nextOffset. Optional XLSX export includes all groups and sources.',
     {
       paths: z.array(path).min(1).max(25),
       resultOffset: z.number().int().min(0).max(10000).optional(),
       sheet,
       column: z.string().optional(),
       groupBy: z.string().optional(),
+      unit: z.string().min(1).optional(),
       operation: z.enum(['sum', 'count', 'average', 'min', 'max', 'distinct']),
       headerRow: z.number().int().positive().optional(),
       filters: z.array(filter).max(20).optional(),
       output: path.optional(),
     },
     async (args) => {
-      const inputs = [];
-      for (const path of args.paths) {
-        ctx.signal.throwIfAborted();
-        const { tab } = await workbook(ctx, path, args.sheet);
-        inputs.push({ path, sheet: tab });
-      }
-      const report = calculate(inputs, args);
-      return presentCalculation(ctx, report, args, () => [
-        {
-          name: 'Results',
-          rows: [
-            [args.groupBy || 'Group', args.operation, 'Rows'],
-            ...report.results.map((r) => [r.group, r.value, r.rows]),
-          ],
-        },
-      ]);
+      const report = calculate(calculationInputs(ctx, args), args);
+      return presentCalculation(ctx, report, args, () => calculationSheets(report));
     },
   );
   add(
@@ -502,7 +499,7 @@ export function addFileTools(add, ctx) {
       const inputs = [];
       for (const input of [args.baseline, args.actual]) {
         ctx.signal.throwIfAborted();
-        const { tab } = await workbook(ctx, input.path, input.sheet);
+        const { tab } = workbook(ctx, input.path, input.sheet);
         inputs.push({ ...input, sheet: tab });
       }
       const report = compareSheets(inputs[0], inputs[1], args);
