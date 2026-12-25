@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { _electron as electron } from 'playwright-core';
+import { pdfFixture } from '../test/helpers/pdf.mjs';
 
 const packaged = Boolean(process.argv[2]);
 const executablePath = packaged ? resolve(process.argv[2]) : createRequire(import.meta.url)('electron');
@@ -46,7 +47,18 @@ try {
   await page.keyboard.press('Escape');
   await page.reload();
   await page.locator('.artifact').waitFor();
-  console.log('Desktop passed: window configuration, file approval, spreadsheet preview and reload.');
+  writeFileSync(join(folder, 'sample.pdf'), pdfFixture());
+  await click('Tệp dự án');
+  await page.locator('.file-scroll').getByText('sample.pdf').click();
+  await page.locator('.pdf-page summary').click();
+  await page.locator('.pdf-page').getByText('MeiAgent report').waitFor();
+  assert(
+    await page.locator('.pdf-page img').evaluate(async (image) => {
+      await image.decode();
+      return image.naturalWidth > 0;
+    }),
+  );
+  console.log('Desktop passed: window configuration, file approval, spreadsheet, PDF and reload.');
 } finally {
   try {
     await app?.close();

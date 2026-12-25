@@ -1,19 +1,24 @@
 import { AppError, requireThat } from '../protocol/errors.mjs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, sep } from 'node:path';
+import { dirname, sep } from 'node:path';
 
 export async function readPdf(
   bytes,
   { start = 1, limit = 25, render = false, scans = false, signal } = {},
 ) {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const root = dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json')));
+  // PDF.js requires a trailing forward slash and the Node loader reads native paths.
+  const root = dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json'))).replaceAll(
+    sep,
+    '/',
+  );
   const loading = getDocument({
     data: new Uint8Array(bytes),
-    standardFontDataUrl: join(root, 'standard_fonts') + sep,
-    cMapUrl: join(root, 'cmaps') + sep,
+    standardFontDataUrl: root + '/standard_fonts/',
+    cMapUrl: root + '/cmaps/',
     cMapPacked: true,
-    wasmUrl: join(root, 'wasm') + sep,
+    wasmUrl: root + '/wasm/',
+    iccUrl: root + '/iccs/',
     useSystemFonts: false,
     enableXfa: false,
     isEvalSupported: false,
