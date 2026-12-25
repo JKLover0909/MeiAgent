@@ -1,0 +1,36 @@
+appId: io.meiagent.desktop
+productName: MeiAgent
+artifactName: MeiAgent-${version}-${os}-${arch}.${ext}
+asar: true
+npmRebuild: false
+directories:
+  output: release
+  buildResources: apps/desktop/resources
+files:
+  - apps/desktop/electron/**
+  - apps/desktop/resources/icon.png
+  - apps/server/src/**
+  - apps/app/dist/**
+  - packages/**/*.mjs
+  - package.json
+  - THIRD_PARTY_NOTICES.txt
+  - '!**/node_modules/**/{test,tests,__tests__,examples}/**'
+asarUnpack:
+  - '**/*.node'
+  - '**/node_modules/pdfjs-dist/{cmaps,standard_fonts,wasm}/**'
+linux:
+  syncDesktopName: true
+  icon: apps/desktop/resources/icon.png
+  category: Office
+  target: AppImage
+win:
+  icon: apps/desktop/resources/icon.png
+  target: nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+mac:
+  icon: apps/desktop/resources/icon.png
+  target: dmg
+publish: null

@@ -1,0 +1,253 @@
+import test, { after, before } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+import { api, gateway } from '../test/helpers/http.mjs';
+import { readOffice } from '../packages/documents/office.mjs';
+import { readWorkbook } from '../packages/workbook/sheets.mjs';
+
+let browser;
+before(async () => {
+  const executablePath = [
+    process.env.CHROME_BIN,
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    join(process.env.PROGRAMFILES || '', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+  ].find((s) => s && existsSync(s));
+  browser = await chromium.launch({
+    executablePath,
+    headless: true,
+    args: ['--enable-unsafe-swiftshader'],
+  });
+});
+after(async () => browser?.close());
+
+function button(root, name) {
+  return root.getByRole('button', { name, exact: true });
+}
+async function ui(t, env = {}, viewport = { width: 1280, height: 800 }) {
+  const client = await api(t, env);
+  const page = await browser.newPage({ viewport });
+  const errors = [];
+  page.setDefaultTimeout(7500);
+  page.on('pageerror', (err) => errors.push(err.message));
+  t.after(async () => {
+    await page.close();
+    assert.deepEqual(errors, []);
+  });
+  const session = client.headers.Authorization.split(' ')[1];
+  await page.goto(client.origin + '/#session=' + session);
+  await page.locator(env.MEIAGENT_AUTH_URL ? '.auth-card' : '.greeting').waitFor();
+  assert.equal(page.url(), client.origin + '/');
+  const input = page.locator('.composer textarea');
+  const dialog = page.locator('dialog[open]').last();
+  const send = async (text) => {
+    await input.fill(text);
+    await input.press('Enter');
+  };
+  const done = async () => {
+    await page.locator('.answer').last().locator('.markdown').waitFor();
+    await page.locator('.progress').waitFor({ state: 'hidden' });
+  };
+  const click = (name) => button(page, name).first().click();
+  const modal = (name) => button(dialog, name).click();
+  const escape = () => page.keyboard.press('Escape');
+  return { ...client, page, dialog, input, click, modal, escape, send, done };
+}
+
+test('Composer, approval, Office edits, previous version, download and trash', async (t) => {
+  const { page, input, click, modal, escape, dialog, folder, done } = await ui(t);
+  await input.pressSequentially('/wo');
+  await page.getByRole('option', { name: /word/ }).click();
+  await input.pressSequentially('Meeting notes');
+  const file = join(folder, 'report.docx');
+  await input.press('Enter');
+  await page.locator('.approval').waitFor();
+  assert(!existsSync(file));
+  await click('Cho phép một lần');
+  await done();
+  assert.equal(readOffice(readFileSync(file), 'docx')[0].text, 'Meeting notes');
+  await page.locator('.artifact > button').first().click();
+  await dialog.getByText('Meeting notes', { exact: true }).waitFor();
+  await modal('Chỉnh sửa');
+  await dialog.getByLabel('Tìm chính xác').fill('Meeting notes');
+  await dialog.getByLabel('Thay tất cả bằng').fill('Revised plan');
+  await modal('Lưu');
+  await dialog.getByText('Revised plan', { exact: true }).waitFor();
+  await modal('Phiên bản trước');
+  await dialog.locator('.version-list button').nth(1).click();
+  await dialog.getByText('Meeting notes', { exact: true }).waitFor();
+  await modal('Khôi phục');
+  await page.locator('dialog .dialog-form').getByRole('button', { name: 'Khôi phục' }).click();
+  await page.locator('.version-list').waitFor({ state: 'hidden' });
+  await dialog.getByText('Meeting notes', { exact: true }).waitFor();
+  const out = page.waitForEvent('download');
+  await modal('Tải về');
+  const download = await out;
+  assert.equal(download.suggestedFilename(), 'report.docx');
+  assert.deepEqual(readFileSync(await download.path()), readFileSync(file));
+  await escape();
+  await click('Tệp dự án');
+  await click('Thao tác với report.docx');
+  await click('Chuyển vào thùng rác');
+  await modal('Chuyển vào thùng rác');
+  await page.locator('.file-scroll').getByText('Thư mục trống').waitFor();
+  assert(!existsSync(file));
+  await click('Thùng rác');
+  await click('Khôi phục');
+  await page.locator('.file-scroll').getByText('Thùng rác trống').waitFor();
+  assert(existsSync(file));
+});
+
+test('Attachments, persistent drafts, full-sheet calculation, cell editor and read-only behavior', async (t) => {
+  const { page, input, folder, click, modal, escape, dialog, send, done } = await ui(t);
+  const chosen = page.waitForEvent('filechooser');
+  await input.press('Control+u');
+  await (
+    await chosen
+  ).setFiles({
+    name: 'input.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Group,Qty\nA,3\nB,7\nA,8'),
+  });
+  await input.fill('/sum | Qty | Group');
+  await page.locator('.composer .chip').waitFor();
+  await input.blur();
+  await page.waitForFunction(() => document.querySelector('.composer textarea').value.includes('Qty'));
+  await page.reload();
+  await page.locator('.composer .chip').waitFor();
+  assert.equal(await input.inputValue(), '/sum | Qty | Group');
+  await input.press('Enter');
+  await done();
+  await page.locator('.markdown td').getByText('11', { exact: true }).waitFor();
+  await page.locator('.source').first().click();
+  await dialog.locator('.data-grid').waitFor();
+  assert.equal(await dialog.locator('.data-grid tr').count(), 5);
+  await escape();
+  await send('/excel audit.xlsx\nName,Cost\nA,1\nB,2');
+  await click('Cho phép một lần');
+  await page.locator('.artifact > button').first().click();
+  await dialog.locator('button[title="B2"]').click();
+  await dialog.getByLabel('Giá trị hoặc công thức').fill('25');
+  await modal('Lưu');
+  await dialog.locator('button[title="B2"]').getByText('25').waitFor();
+  await escape();
+  assert.equal((await readWorkbook(readFileSync(join(folder, 'audit.xlsx'))))[0].rows[1][1], 25);
+  await click('Quyền');
+  await page
+    .locator('.mode .menu-sheet')
+    .getByRole('button', { name: /Chỉ đọc/ })
+    .click();
+  await page.locator('.mode .menu-trigger').getByText('Chỉ đọc').waitFor();
+  await send('/write blocked.txt\nno');
+  await page.locator('.answer .error').waitFor();
+  assert(!existsSync(join(folder, 'blocked.txt')));
+});
+
+test('Search, rename, archive, project selection and settings in a narrow window', async (t) => {
+  const { page, send, done, click, modal, dialog, escape } = await ui(t, {}, { width: 390, height: 780 });
+  await send('/list');
+  await done();
+  await click('Mở thanh bên');
+  await click('Tùy chọn · /list');
+  await click('Đổi tên');
+  await dialog.locator('input').fill('Home tasks');
+  await modal('Lưu');
+  await page.locator('.chat-entry').getByText('Home tasks').waitFor();
+  await click('Tìm kiếm');
+  await dialog.locator('input').fill('Home tasks');
+  await dialog.locator('.option-row button').first().click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.keyboard.press('Control+Shift+e');
+  await page.locator('.greeting').waitFor();
+  await click('Mở thanh bên');
+  await click('Đã lưu trữ');
+  await modal('Khôi phục');
+  await dialog.locator('.option-row').waitFor({ state: 'hidden' });
+  await escape();
+  await click('Thư mục làm việc');
+  await click('Tạo thư mục…');
+  await dialog.locator('input').fill('Example');
+  await modal('Lưu');
+  await page.locator('.space-menu').getByText('Example', { exact: true }).waitFor();
+  await click('Mở thanh bên');
+  assert.equal(await page.locator('.chat-entry').count(), 0);
+  await click('Cài đặt');
+  await dialog.getByLabel('Ngôn ngữ').selectOption('ja');
+  await dialog.getByLabel('Giao diện').selectOption('dark');
+  await modal('Lưu');
+  await page.getByText('今日は何をお手伝いしましょうか？').waitFor();
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+});
+
+test('Real model settings form, streaming, queue removal, skill selection and stop hotkey', async (t) => {
+  const remote = await gateway(t, ({ res, path, req }) => {
+    if ((path || req.url).endsWith('/models')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ id: 'sample-model' }] }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write(
+      'data: ' +
+        JSON.stringify({ choices: [{ delta: { content: 'Working on the document' } }] }) +
+        '\n\n',
+    );
+  });
+  const { page, dialog, modal, click, send } = await ui(t);
+  await click('kết nối mô hình AI');
+  await dialog.getByLabel('Địa chỉ API tương thích OpenAI').fill(remote.base + '/v1');
+  await modal('Lấy danh sách');
+  await modal('sample-model');
+  await modal('Lưu');
+  await page.locator('.models .menu-trigger').getByText('sample-model').waitFor();
+  await click('Kỹ năng');
+  await modal('Soạn văn bản');
+  await modal('Dùng kỹ năng');
+  await page.locator('.composer .chip').waitFor();
+  await send('Write a short document');
+  await page.getByText('Working on the document').waitFor();
+  assert.equal(remote.seen[1].body.model, 'sample-model');
+  assert.match(remote.seen[1].body.messages[0].content, /Selected skill/);
+  await send('Extra task');
+  await page.locator('.queued').getByText('Extra task').waitFor();
+  await button(page.locator('.queued'), 'Xóa').click();
+  await page.locator('.queued').waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.locator('.answer').getByText('Đã dừng', { exact: true }).waitFor();
+});
+
+test('Static HTML preview is isolated, Three.js uses real WebGL and interactive controls', async (t) => {
+  const { page, folder, click, modal, escape } = await ui(t);
+  writeFileSync(
+    join(folder, 'page.html'),
+    '<h1>Local plan</h1><script>document.body.textContent="Unexpected"</script>',
+  );
+  writeFileSync(
+    join(folder, 'layout.scene.json'),
+    JSON.stringify({
+      title: 'Workspace',
+      objects: [
+        { name: 'Rack', shape: 'rack', color: '#407060', position: [0, 1, 0], size: [1, 2, 0.7] },
+      ],
+    }),
+  );
+  await click('Tệp dự án');
+  await page.locator('.file-scroll').getByText('page.html').click();
+  await page.frameLocator('iframe').getByText('Local plan').waitFor();
+  assert.equal(await page.frameLocator('iframe').locator('script').count(), 0);
+  await escape();
+  await page.locator('.file-scroll').getByText('layout.scene.json').click();
+  const canvas = page.locator('.scene canvas');
+  await canvas.waitFor();
+  assert(await canvas.evaluate((node) => !!node.getContext('webgl2')));
+  await modal('Tạm dừng');
+  await modal('Nhìn từ trên');
+  await modal('Vừa khung');
+  await canvas.click();
+  await page.locator('.scene-info').getByText(/Rack/).waitFor();
+});

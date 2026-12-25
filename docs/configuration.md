@@ -1,0 +1,52 @@
+# Configuration
+
+MeiAgent reads environment variables at startup. Saved preferences take priority for editable values. Use separate profiles for unrelated accounts and workspaces.
+
+| Variable | Use |
+| --- | --- |
+| `MEIAGENT_HOME` | Private application directory. The browser server defaults to `~/.meiagent`. Electron uses the OS application data directory and stores its database in a `profile` subdirectory. |
+| `MEIAGENT_WORKSPACE` | First authorized project. Defaults to `~/MeiAgent/Workspace`. Choose a dedicated directory separate from the profile. |
+| `MEIAGENT_PORT` | Browser server port. The default is an available loopback port. |
+| `MEIAGENT_BASE_URL` | Model base URL including the API prefix, normally `/v1`. |
+| `MEIAGENT_MODELS` | Comma-separated model IDs for that endpoint. |
+| `MEIAGENT_API_KEY` | Optional model key for the configured startup URL. |
+| `MEIAGENT_MEIBOOK_URL` | Optional base URL for the separate Meibook API. |
+| `MEIAGENT_COMMANDS` | Absolute program paths separated by the platform path delimiter. Enable command requests in Permissions too. |
+| `MEIAGENT_AUTH_URL` | Optional managed email verification endpoint. |
+| `MEIAGENT_UPDATE_URL` | Optional signed release feed base URL. |
+| `MEIAGENT_UPDATE_PUBLIC_KEY` | Base64-encoded Ed25519 SPKI public key in DER format. |
+| `MEIAGENT_ALLOW_HTTP` | Set to `1` only for a deployment that explicitly permits remote HTTP. HTTPS and local loopback HTTP are enabled by default. |
+
+Use the OS environment or a secret manager. Keys and sign-in codes belong outside the source tree. Browser-mode keys entered in Settings are memory-only. Electron persists keys with OS encryption when a supported key store is available. Changing model endpoints clears the manually supplied key. The local profile holds chat text, files attached to messages, notes, preferences, history snapshots and queued feedback. Protect it with OS account permissions.
+
+## Models and optional services
+
+The model client calls `GET /models` and `POST /chat/completions` relative to the configured base URL. Responses may be JSON or server-sent events. Tool calls use the OpenAI function format. Model IDs `local` and `book:*` are reserved.
+
+The Meibook adapter supports Chat, Work and query modes. It sends file attachments only for Chat and Work. The server decides which operations the current identity can use. The default identity is the guest profile. A deployment enforcing a password session needs its own authenticated connection. The service may enforce additional file and rate limits.
+
+When the managed email gateway is configured, it controls the model URL and list. Default model routing is the gateway URL plus `/v1`. The gateway accepts the following requests.
+
+| Request | Contract |
+| --- | --- |
+| `POST /auth/request` | Send `email` and `device`. Receive `nonce` and an optional `resend_after` in seconds. |
+| `POST /auth/verify` | Send `email`, `nonce`, `code` and `device`. Receive a bearer `token`. |
+| `GET /auth/me` | Return the authenticated `email`. |
+| `POST /auth/logout` | Invalidate the bearer token. |
+
+The first verified identity binds the managed profile to its email and gateway. A different identity needs its own profile. Logout stops active tasks and clears the active credentials. Feedback stays on the device until the user configures a receiver and submits. Receivers should deduplicate by `Idempotency-Key`.
+
+## File and task limits
+
+- Attach up to eight files per turn, each up to 24 MiB. Inline image input is capped at 10 MiB per image. The model receives bounded excerpts and up to six images in one group. Read additional pages with a specific range.
+- The workbook reader accepts up to 100,000 rows per sheet, 512 columns and 500,000 cells per workbook. Formulas with a saved value use that value. Local evaluation covers arithmetic, percentages, SUM, COUNT, AVERAGE, MIN, MAX, ROUND and ABS. Inspect excluded rows and units when reporting totals.
+- Office edits retain the other XML parts. Active content, external links, unsupported embedded objects and older binary Office formats may prevent edits. PDF input is read-only. HTML and SVG preview is static with scripts disabled.
+- Local search checks up to 200 eligible files within a bounded scan. Search results show the location in the source. User instructions and the most recent 30 approved project notes can accompany a model turn.
+- Each conversation runs one task at a time with up to 12 waiting messages. A new message during a pending permission request declines that request. Ctrl+Enter interrupts the running task. Stop clears the remaining queue. Review requests expire after five minutes.
+- A task can use up to 16 model turns and 40 tool calls. Tool outputs and older conversation history are shortened for the model. The local transcript retains the original messages.
+
+## Release verification
+
+Packaging creates local files. To prepare a signed feed, choose a new three-part version, put the matching installers in an empty staging directory, and supply the private key path via `MEIAGENT_SIGNING_KEY_FILE`. Run `node scripts/sign-release.mjs STAGING linux-x64=MeiAgent-0.1.0-linux-x86_64.AppImage` using actual artifact names. Include other target platforms in the same command.
+
+The client checks the Ed25519 signature over the release manifest and the size and SHA-256 of the downloaded file before moving it into `updates/<version>` under the profile. The user chooses when to run an installer. Sign operating-system installers separately where required.

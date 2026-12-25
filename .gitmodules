@@ -1,0 +1,5 @@
+[submodule "services/meibook"]
+	path = services/meibook
+	url = https://github.com/JKLover0909/VLLM-PD.git
+	branch = main
+	update = checkout
