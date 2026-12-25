@@ -1,5 +1,7 @@
 # MeiAgent
 
+[Hướng dẫn sử dụng bằng tiếng Việt](docs/huong-dan.md)
+
 MeiAgent is a desktop assistant for working with documents, spreadsheets, presentations and code. It has a React interface, an Electron client and a local Node.js service. The agent loop, tool definitions, permission checks and workspace history live in this repository.
 
 ## Run it
