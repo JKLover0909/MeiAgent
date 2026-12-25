@@ -1,19 +1,12 @@
 import fs from 'node:fs';
-import { createPublicKey, verify, createHash, randomUUID } from 'node:crypto';
-import { join, basename } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import { endpoint, readBody, request } from '../protocol/http.mjs';
 import { requireThat } from '../protocol/errors.mjs';
 
-export const signingDomain = Buffer.from('MeiAgent release v1\n');
+import { newer, verifiedManifest, releaseKey } from './manifest.mjs';
+export { signingDomain } from './manifest.mjs';
 
-function newer(candidate, current) {
-  const valid = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/;
-  requireThat(valid.test(candidate) && valid.test(current), 'Invalid release version');
-  const remote = candidate.split('.').map(Number),
-    installed = current.split('.').map(Number);
-  const i = remote.findIndex((part, index) => part !== installed[index]);
-  return i >= 0 && remote[i] > installed[i];
-}
 export class Updates {
   constructor({ profile, env, version, notify, platform = process.platform + '-' + process.arch }) {
     this.profile = profile;
@@ -23,41 +16,18 @@ export class Updates {
     this.enabled = Boolean(env.MEIAGENT_UPDATE_URL && env.MEIAGENT_UPDATE_PUBLIC_KEY);
     if (this.enabled) {
       this.base = endpoint(env.MEIAGENT_UPDATE_URL);
-      this.key = createPublicKey({
-        key: Buffer.from(env.MEIAGENT_UPDATE_PUBLIC_KEY, 'base64'),
-        format: 'der',
-        type: 'spki',
-      });
-      requireThat(this.key.asymmetricKeyType === 'ed25519', 'Use an Ed25519 release key');
+      this.key = releaseKey(env.MEIAGENT_UPDATE_PUBLIC_KEY);
     }
   }
   async check() {
     requireThat(this.enabled, 'Update feed is not configured');
     const raw = await readBody(await request(this.base + '/manifest.json', { timeout: 12000 }), 128000);
     const signature = await readBody(await request(this.base + '/manifest.sig', { timeout: 12000 }), 512);
-    requireThat(
-      verify(
-        null,
-        Buffer.concat([signingDomain, raw]),
-        this.key,
-        Buffer.from(signature.toString().trim(), 'base64'),
-      ),
-      'Update signature check failed',
-    );
-    const manifest = JSON.parse(raw);
+    const manifest = verifiedManifest(raw, signature, this.key);
     const available = newer(manifest.version, this.version);
     if (!available) return { available: false, version: this.version };
     const payload = manifest.platforms?.[this.platform];
-    requireThat(
-      payload &&
-        /^MeiAgent[-.a-zA-Z0-9_]{1,120}$/.test(payload.name) &&
-        basename(payload.name) === payload.name &&
-        Number.isSafeInteger(payload.size) &&
-        payload.size > 0 &&
-        payload.size <= 1024 ** 3 &&
-        /^[a-f0-9]{64}$/.test(payload.sha256),
-      'Update package not available for this platform',
-    );
+    requireThat(payload, 'Update package not available for this platform');
     return {
       available,
       version: manifest.version,

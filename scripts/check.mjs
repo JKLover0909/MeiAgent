@@ -13,7 +13,7 @@ function run(...args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-const source = ['apps', 'packages', 'scripts', 'test'].flatMap((dir) =>
+const source = ['apps', 'packages', 'scripts', 'test', 'deploy', 'packaging'].flatMap((dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter(
       (file) =>

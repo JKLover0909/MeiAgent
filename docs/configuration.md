@@ -53,6 +53,8 @@ Keys are case-sensitive and retain leading zeros in text. The comparison flags d
 
 ## Release verification
 
+For the download page, feed server and optional feedback receiver, see [Distribution](distribution.md).
+
 Packaging creates local files. To prepare a signed feed, choose a new three-part version, put the matching installers in an empty staging directory, and supply the private key path via `MEIAGENT_SIGNING_KEY_FILE`. Run `node scripts/sign-release.mjs STAGING linux-x64=MeiAgent-0.1.0-linux-x86_64.AppImage` using actual artifact names. Include other target platforms in the same command.
 
 The client checks the Ed25519 signature over the release manifest and the size and SHA-256 of the downloaded file before moving it into `updates/<version>` under the profile. The user chooses when to run an installer. Sign operating-system installers separately where required.

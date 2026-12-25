@@ -424,12 +424,14 @@ main {
   background: var(--overlay);
   border-radius: 0;
 }
+@media (max-width: 1260px) {
+  .sidebar .new-thread kbd {
+    display: none;
+  }
+}
 @media (max-width: 1090px) and (min-width: 821px) {
   .workbench:has(.explorer) .sidebar {
     width: 200px;
-  }
-  .sidebar .new-thread kbd {
-    display: none;
   }
 }
 @media (max-width: 820px) {

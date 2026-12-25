@@ -69,6 +69,8 @@ The local tools profile supports direct commands and document search offline. A 
 | `packages/skills` | Built-in and workspace-specific instructions |
 | `packages/integrations` | MCP, local processes, optional Meibook and signed updates |
 | `packages/protocol` | Network and error handling |
+| `packaging/download-page` | Vietnamese, English and Japanese download pages, built-in guides and examples |
+| `deploy/release-host` | Optional signed installer feed, resumable downloads and feedback inbox |
 
 ## Verify and package
 
@@ -83,4 +85,4 @@ pnpm package:dir
 
 Run `pnpm package:win` on Windows for an NSIS installer or `pnpm package:linux` on Linux for an AppImage. The output is in `release/`. Packaging is local. A build produces `THIRD_PARTY_NOTICES.txt` from installed packages and includes it in the desktop bundle.
 
-[Configuration and limits](docs/configuration.md) · [Runtime and data flow](docs/runtime.md)
+[Configuration and limits](docs/configuration.md) · [Runtime and data flow](docs/runtime.md) · [Distribution](docs/distribution.md)

@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { api, gateway } from '../test/helpers/http.mjs';
+import { demoRelease } from '../test/helpers/release.mjs';
 import { readOffice } from '../packages/documents/office.mjs';
 import { readWorkbook } from '../packages/workbook/sheets.mjs';
 
@@ -242,6 +243,30 @@ test('Comparing tables links back to the source row and exports all keys after a
   assert.equal(compared.rows.length, 141);
   assert.equal(compared.rows[1][4], 35);
   assert.equal(sources.rows[2][1], 'actual.csv');
+});
+
+test('Download page switches language, fits small screens and downloads the selected file', async (t) => {
+  const { origin, name, body } = await demoRelease(t);
+  const page = await browser.newPage({ viewport: { width: 1320, height: 810 }, locale: 'vi-VN' });
+  page.setDefaultTimeout(7000);
+  t.after(() => page.close());
+  await page.goto(origin);
+  await page.getByRole('heading', { name: 'MeiAgent cho máy tính' }).waitFor();
+  await page.locator('.preview img').evaluate((img) => img.decode());
+  const saved = page.waitForEvent('download');
+  await page.locator('.installer').filter({ hasText: 'Linux' }).click();
+  const result = await saved;
+  assert.equal(result.suggestedFilename(), name);
+  assert.deepEqual(readFileSync(await result.path()), body);
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const lang of ['en', 'ja', 'vi']) {
+    await page.locator('.languages a[lang="' + lang + '"]').click();
+    await page.locator('html[lang="' + lang + '"]').waitFor();
+    await page.locator('#downloads summary').click();
+    await page.locator('#guide summary').nth(2).click();
+    await page.locator('#guide code').waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
 });
 
 test('Static HTML preview is isolated, Three.js uses real WebGL and interactive controls', async (t) => {
