@@ -18,6 +18,8 @@ import { catalog, saveSkill, deleteSkill } from '../../../packages/skills/catalo
 import { registerServer, discover } from '../../../packages/integrations/mcp.mjs';
 import { request } from '../../../packages/protocol/http.mjs';
 import { bookModes, researchTopics } from '../../../packages/integrations/meibook.mjs';
+import { readBookSource } from '../../../packages/integrations/meibook-sources.mjs';
+import { historyScope } from '../../../packages/engine/context.mjs';
 
 const word = z.string().trim().min(1).max(100);
 const uuid = z.uuid();
@@ -135,6 +137,39 @@ export function createRoutes({ settings, db, runs, native, commands, initial, up
     }
     return { name: args.path, bytes: space.read(args.path) };
   }
+  async function bookFile(args) {
+    const { message, index } = z
+      .object({ message: uuid, index: z.number().int().min(0).max(79) })
+      .strict()
+      .parse(args.bookSource);
+    const chat = runs.snapshot(uuid.parse(args.thread));
+    const answer = chat.messages.find((item) => item.id === message && item.role === 'assistant');
+    const meta = answer?.meta;
+    const source = meta?.sources?.[index];
+    requireThat(
+      chat.thread.workspace === args.workspace &&
+        meta?.model?.startsWith('book:') &&
+        (source?.bookPage || source?.bookReport),
+      'Meibook source unavailable',
+      404,
+    );
+    // Resolve the server and the document from the original reply. A later sign-in
+    // or a different topic must not send an old citation to a different service.
+    const original = settings.current;
+    function checkConnection() {
+      requireThat(
+        settings.unlocked && meta.scope === historyScope(meta, settings.current, settings.bookIdentity()),
+        'Use the original Meibook connection, account and topic',
+        403,
+      );
+    }
+    checkConnection();
+    const { headers } = await settings.bookAccess();
+    checkConnection();
+    const file = await readBookSource(original, headers, source);
+    checkConnection();
+    return file;
+  }
   let changingAccount = false;
   async function changeAccount(operation) {
     requireThat(!changingAccount, 'Wait for sign-in to finish', 409);
@@ -245,6 +280,10 @@ export function createRoutes({ settings, db, runs, native, commands, initial, up
     list: ({ workspace, folder }) => project(workspace).list(folder),
     find: ({ workspace, query }) => searchDocuments(project(workspace), word.parse(query)),
     preview: async (args) => {
+      if (args.bookSource) {
+        const { name, bytes } = await bookFile(args);
+        return preview(name, bytes);
+      }
       const { name, bytes } = file(args);
       return preview(name, bytes, range.parse(args));
     },

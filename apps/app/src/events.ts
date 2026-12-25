@@ -57,6 +57,8 @@ export function applyEvent(current: Conversation, event: RunEvent): Conversation
           (item) =>
             item.label === event.source.label &&
             item.location === event.source.location &&
+            item.bookPage === event.source.bookPage &&
+            item.bookReport === event.source.bookReport &&
             item.attachmentId === event.source.attachmentId,
         )
       ) {

@@ -35,7 +35,10 @@ test('Meibook password sessions stay on the local service and scope history to t
   const topics = await call('bookTopics', { url: remote.base });
   assert.deepEqual(topics, [{ id: 'all' }, { id: 'demo', vi: 'Tài liệu mẫu', ja: 'サンプル' }]);
   assert.equal(settings.employeeId, '');
-  assert.equal((await ask('book:qa')).meta.status, 'done');
+  const quality = await ask('book:qa');
+  assert.equal(quality.meta.status, 'done');
+  assert.match(quality.meta.sources[0].label, /sample_checks/);
+  assert.equal(quality.meta.sources[0].bookPage, undefined);
   const first = remote.seen.at(-1).body;
   assert.equal(first.employee_id, 'demo-user');
   assert.deepEqual(first.conversation_context, []);
@@ -50,6 +53,25 @@ test('Meibook password sessions stay on the local service and scope history to t
   assert.equal(work.meta.status, 'done');
   assert.deepEqual(work.meta.notices, []);
   assert.equal(remote.seen.at(-1).method, 'DELETE');
+  const study = await ask('book:research');
+  assert.equal(study.meta.sources[0].label, 'Guide & 流れ.pdf');
+  assert.equal(study.meta.sources[0].bookPage, 'research');
+  assert.equal(study.meta.sources[1].bookPage, undefined);
+  const reference = { workspace, thread, bookSource: { message: study.id, index: 0 } };
+  const page = await call('preview', { ...reference, label: 'ignored.pdf', location: '17' });
+  assert.equal(page.kind, 'image');
+  const query = new URL(remote.seen.at(-1).path, remote.base);
+  assert.equal(query.pathname, '/sources/preview');
+  assert.equal(query.searchParams.get('file'), 'Guide & 流れ.pdf');
+  assert.equal(query.searchParams.get('page'), '7');
+  assert.equal(query.searchParams.get('mode'), 'research');
+  assert.equal(query.searchParams.get('source_scope'), 'topic');
+  await assert.rejects(
+    call('preview', { ...reference, bookSource: { message: study.id, index: 1 } }),
+    /unavailable/i,
+  );
+  const other = await call('newThread', { workspace });
+  await assert.rejects(call('preview', { ...reference, thread: other.id }), /unavailable/i);
   const responses = JSON.stringify([
     settings,
     await call('bootstrap'),
@@ -64,9 +86,13 @@ test('Meibook password sessions stay on the local service and scope history to t
   assert.equal((await call('bookLogout')).ok, true);
   assert.equal(remote.active(), false);
   const afterLogout = remote.seen.length;
+  await assert.rejects(call('preview', reference), /Meibook/);
   assert.equal((await ask('book:qa')).meta.status, 'error');
   assert.equal(remote.seen.length, afterLogout);
   await signIn('another@example.org');
+  const beforePreview = remote.seen.length;
+  await assert.rejects(call('preview', reference), /Meibook/);
+  assert.equal(remote.seen.length, beforePreview);
   assert.equal((await ask('book:qa')).meta.status, 'done');
   const second = remote.seen.at(-1).body;
   assert.notEqual(second.session_id, first.session_id);
@@ -118,6 +144,65 @@ test('Meibook sessions, citations and low-confidence metadata persist per conver
   assert.equal(query.body.research_topic, 'all');
   assert.notEqual(query.body.session_id, remote.seen[1].body.session_id);
   assert.deepEqual(query.body.conversation_context, []);
+});
+
+test('Work keeps the document collection and report route bound to a stored reply', async (t) => {
+  const reportId = randomUUID();
+  let expired = false;
+  const remote = await gateway(t, ({ req, res }) => {
+    if (req.url === '/reports/' + reportId) {
+      if (expired) return res.writeHead(404).end();
+      return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end('<h1>Totals</h1>');
+    }
+    if (req.url.startsWith('/sources/preview?'))
+      return res.writeHead(200, { 'Content-Type': 'image/png' }).end('unexpected response');
+    const page = { file: 'notes.pdf', page: 2, mode: 'research', source_scope: 'topic' };
+    stream(res, [
+      {
+        type: 'sources',
+        sources: [
+          page,
+          { ...page, mode: 'mkac' },
+          page,
+          { ...page, source_scope: 'upload', has_page_preview: true },
+          { ...page, file: 'other.pdf', url: 'https://example.org/other' },
+          { ...page, file: '../outside.pdf' },
+        ],
+      },
+      {
+        type: 'artifact',
+        artifact_type: 'mes_report',
+        artifact: { title: 'Totals', id: reportId, download_url: 'https://example.org/ignored' },
+      },
+      { type: 'token', content: 'Sample answer.' },
+      { type: 'done' },
+    ]);
+  });
+  const { call, until, restart } = await api(t, { MEIAGENT_MEIBOOK_URL: remote.base });
+  const workspace = (await call('bootstrap')).initial;
+  const { id: thread } = await call('newThread', { workspace });
+  await call('run', { thread, model: 'book:work', text: 'Review sample' });
+  const answer = (await until(thread, (state) => !state.running)).messages.at(-1);
+  assert.deepEqual(
+    answer.meta.sources.map((item) => item.bookPage),
+    ['research', 'mkac', undefined, undefined, undefined, undefined],
+  );
+  const open = (index) =>
+    call('preview', { workspace, thread, bookSource: { message: answer.id, index } });
+  await assert.rejects(open(1), /Invalid Meibook preview/);
+  assert.equal(new URL(remote.seen.at(-1).path, remote.base).searchParams.get('mode'), 'mkac');
+  await assert.rejects(open(2), /unavailable/);
+  await restart();
+  const report = await open(5);
+  assert.equal(report.kind, 'html');
+  assert.equal(report.source, '<h1>Totals</h1>');
+  assert.equal(remote.seen.at(-1).path, '/reports/' + reportId);
+  expired = true;
+  await assert.rejects(open(5), /404/);
+  await call('preferences', { changes: { researchTopic: 'new-topic' } });
+  const seen = remote.seen.length;
+  await assert.rejects(open(5), /original Meibook/);
+  assert.equal(remote.seen.length, seen);
 });
 
 test('Meibook never resends either part of a telemetry or failed turn', async (t) => {

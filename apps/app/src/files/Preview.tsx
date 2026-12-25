@@ -9,6 +9,8 @@ import {
   History,
   Pencil,
   RotateCcw,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { useLocale, bytes } from '../locale';
 import { call, download } from '../api';
@@ -39,6 +41,7 @@ export function Preview({ file, close }: { file: FileRef; close: () => void }) {
   const [page, setPage] = useState(() => location(file));
   const [selected, setSelected] = useState<Version>();
   const [code, setCode] = useState(false);
+  const [actualSize, setActualSize] = useState(false);
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState('');
   const [cell, setCell] = useState<Cell>();
@@ -187,6 +190,18 @@ export function Preview({ file, close }: { file: FileRef; close: () => void }) {
                   {restore}
                 </button>
               )}
+              {view?.kind === 'image' && (
+                <ToolButton
+                  label={
+                    actualSize
+                      ? t('Vừa khung', 'Fit image', '画面に合わせる')
+                      : t('Kích thước thật', 'Actual size', '実際のサイズ')
+                  }
+                  onClick={() => setActualSize(!actualSize)}
+                >
+                  {actualSize ? <ZoomOut /> : <ZoomIn />}
+                </ToolButton>
+              )}
               {toggleCode && (
                 <ToolButton
                   label={
@@ -224,12 +239,14 @@ export function Preview({ file, close }: { file: FileRef; close: () => void }) {
                   <FolderOpen />
                 </ToolButton>
               )}
-              <ToolButton
-                label={t('Tải về', 'Download', 'ダウンロード')}
-                onClick={() => download(workspace, request, name).catch((err) => setError(err.message))}
-              >
-                <Download />
-              </ToolButton>
+              {!target.bookSource && (
+                <ToolButton
+                  label={t('Tải về', 'Download', 'ダウンロード')}
+                  onClick={() => download(workspace, request, name).catch((err) => setError(err.message))}
+                >
+                  <Download />
+                </ToolButton>
+              )}
             </>
           )
         )}
@@ -269,7 +286,7 @@ export function Preview({ file, close }: { file: FileRef; close: () => void }) {
           cancel={() => setEditing(false)}
         />
       )}
-      <div className="preview-content" ref={body}>
+      <div className={actualSize ? 'preview-content actual-size' : 'preview-content'} ref={body}>
         {view ? (
           editing && !office ? (
             <textarea

@@ -50,6 +50,7 @@ export type Thread = {
 };
 export type Attachment = { id: string; name: string; size?: number };
 export type FileRef = {
+  bookSource?: { message: string; index: number };
   path?: string;
   attachmentId?: string;
   version?: string;
@@ -57,7 +58,13 @@ export type FileRef = {
   location?: string;
   label?: string;
 };
-export type Source = FileRef & { label: string; location: string; external?: boolean };
+export type Source = FileRef & {
+  label: string;
+  location: string;
+  external?: boolean;
+  bookPage?: 'research' | 'mkac';
+  bookReport?: string;
+};
 export type Step = { name: string; status: string; path?: string };
 export type InputEvidence = {
   path: string;

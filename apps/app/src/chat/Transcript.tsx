@@ -18,7 +18,7 @@ import { bytes, useLocale } from '../locale';
 import { modelLabel, useDesk } from '../desk';
 import { download } from '../api';
 import { Busy, CopyButton, FileGlyph, Mark, ToolButton } from '../ui';
-import type { Message, Step } from '../types';
+import type { Message, Source, Step } from '../types';
 import { ApprovalPanel } from './ApprovalPanel';
 import { Calculation } from './Report';
 
@@ -126,6 +126,37 @@ function Question({ item }: { item: Message }) {
   );
 }
 
+function Citation({ item, source, index }: { item: Message; source: Source; index: number }) {
+  const { preview, chat } = useDesk();
+  const { t } = useLocale();
+  if (source.external && !source.bookPage && !source.bookReport) {
+    const text = [source.label, source.location].filter(Boolean).join(' ');
+    return (
+      <span className="source" title={text}>
+        <Globe />
+        <span className="truncate">{text}</span>
+      </span>
+    );
+  }
+  const collection =
+    item.meta.model === 'book:work' && source.bookPage ? source.bookPage.toUpperCase() + ' · ' : '';
+  const location = source.bookPage ? t('Trang ', 'Page ', 'ページ ') + source.location : source.location;
+  const title = [collection + source.label, location].filter(Boolean).join(' · ');
+  const thread = chat.thread.id;
+  const ref = source.external
+    ? { thread, bookSource: { message: item.id, index }, label: title }
+    : { ...source, thread };
+  return (
+    <button className="source" title={title} onClick={() => preview(ref)}>
+      <FileSearch />
+      <span className="truncate">
+        {source.external ? collection + source.label : source.label.split('/').at(-1)}
+      </span>
+      {location}
+    </button>
+  );
+}
+
 function Answer({ item, question }: { item: Message; question: Message }) {
   const { preview, project, chat, send, editor, error } = useDesk();
   const { t, local, date } = useLocale();
@@ -216,25 +247,9 @@ function Answer({ item, question }: { item: Message; question: Message }) {
       {!!meta.sources?.length && (
         <div className="citations">
           <span>{t('Nguồn', 'Sources', '出典')}</span>
-          {meta.sources.map((source, index) =>
-            source.external ? (
-              <span className="source" key={index}>
-                <Globe />
-                {source.label} {source.location}
-              </span>
-            ) : (
-              <button
-                className="source"
-                key={index}
-                title={source.label + ' ' + source.location}
-                onClick={() => preview({ ...source, thread: chat.thread.id })}
-              >
-                <FileSearch />
-                <span className="truncate">{source.label.split('/').at(-1)}</span>
-                {source.location}
-              </button>
-            ),
-          )}
+          {meta.sources.map((source, index) => (
+            <Citation key={index} item={item} source={source} index={index} />
+          ))}
         </div>
       )}
       {meta.error && (

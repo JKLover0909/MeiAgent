@@ -337,6 +337,11 @@
   object-fit: contain;
   margin: auto;
 }
+.preview-content.actual-size > .image-view {
+  flex: none;
+  max-height: none;
+  max-width: none;
+}
 .preview-dialog .error {
   margin: 8px 14px;
 }

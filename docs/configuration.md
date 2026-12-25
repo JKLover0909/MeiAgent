@@ -25,6 +25,8 @@ The model client calls `GET /models` and `POST /chat/completions` relative to th
 
 The Meibook adapter supports Chat, Work and query modes. It sends file attachments only for Chat and Work. The server decides which operations the current identity can use. The default identity is the guest profile. The service may enforce additional file and rate limits.
 
+In **Sources**, select an indexed document page or an HTML report to open a read-only preview. MeiAgent requests the page from the active Meibook server using the connection, identity and topic associated with the reply. Meibook can expire reports. QA view references, web links and documents without a page image are text references. The local transcript stores citation metadata. Images and reports are retrieved on demand.
+
 For a password-enabled deployment, open **Settings → Models → Meibook** and enter the HTTPS service URL. Select email sign-in, enter your account details and choose **Save and sign in**. The service must accept its own origin for password calls. Complete activation or a required first password change in Meibook itself. The local service keeps the session in memory and checks its identity before each new turn. Sign in again after restarting the application or when the session expires. Sign out of Meibook before switching servers. Use separate profiles when sharing a machine because local transcripts are retained.
 
 When the [managed email gateway](model-gateway.md) is configured, it controls the model URL and list. Default model routing is the gateway URL plus `/v1`. The gateway accepts the following requests.

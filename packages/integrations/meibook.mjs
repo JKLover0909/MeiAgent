@@ -1,5 +1,6 @@
 import { AppError, requireThat } from '../protocol/errors.mjs';
 import { endpoint, getJSON, request, eventStream, readBody } from '../protocol/http.mjs';
+import { bookSources } from './meibook-sources.mjs';
 
 export const bookModes = ['work', 'chat', 'mkac', 'mes', 'wms', 'qa', 'research', 'cctvai'];
 
@@ -168,27 +169,7 @@ export async function askMeibook({
       }
       if (value?.type === 'status' && value.message)
         emit({ type: 'status', text: String(value.message).slice(0, 240) });
-      const citations =
-        value?.type === 'sources'
-          ? value.sources
-          : value?.type === 'citations'
-            ? value.citations
-            : undefined;
-      if (Array.isArray(citations)) {
-        for (const source of citations.slice(0, 25)) {
-          if (!source || typeof source !== 'object') continue;
-          emit({
-            type: 'source',
-            source: {
-              label: String(
-                source.filename || source.title || source.source || source.document || 'Meibook',
-              ).slice(0, 200),
-              location: String(source.page ?? source.page_number ?? source.url ?? '').slice(0, 160),
-              external: true,
-            },
-          });
-        }
-      }
+      for (const source of bookSources(value, mode)) emit({ type: 'source', source });
       if (!warned && value && inferred(value)) {
         warned = true;
         emit({ type: 'notice', confidence: 'low', text: warnings[language] || warnings.en });

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { gateway } from './http.mjs';
 
 export async function bookService(t) {
@@ -49,10 +50,32 @@ export async function bookService(t) {
         ],
       });
     if (req.url === '/sessions') return json({ session_id: randomUUID() });
+    if (req.url.startsWith('/sources/preview?')) {
+      res.writeHead(200, { 'Content-Type': 'image/png' });
+      res.end(readFileSync(new URL('../../apps/app/public/icon.png', import.meta.url)));
+      return;
+    }
     if (req.url === '/chat/attachments') return json({ id: 'file-1' });
     if (req.method === 'DELETE') return json({ ok: true });
     if (body.employee_id !== account.employee_id) return json({}, 403);
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (body.mode === 'research') {
+      const sources = [
+        {
+          file: 'Guide & 流れ.pdf',
+          page: 7,
+          title: 'Instructions',
+          source_scope: 'topic',
+          has_page_preview: true,
+        },
+        { file: 'Index.pdf', page: 2, has_page_preview: false },
+      ];
+      res.write('data: ' + JSON.stringify({ type: 'sources', sources }) + '\n\n');
+    }
+    if (body.mode === 'qa') {
+      const citations = [{ type: 'row', views: ['sample_checks'], keys: { row: [42] } }];
+      res.write('data: ' + JSON.stringify({ type: 'meta', qa_metadata: { citations } }) + '\n\n');
+    }
     res.end('data: {"type":"token","content":"Demo result"}\n\ndata: {"type":"done"}\n\n');
   });
   return {

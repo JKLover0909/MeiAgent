@@ -78,6 +78,8 @@ Mô hình nhận yêu cầu, phần lịch sử liên quan, nội dung tệp đ�
 
 **Meibook** có mục kết nối riêng trong **Cài đặt → Mô hình**. Điền địa chỉ dịch vụ, chọn cách đăng nhập, lưu rồi chọn chế độ cần dùng ở ô soạn tin. Chat và Work nhận tệp đính kèm. Với Nghiên cứu, chọn chủ đề khả dụng. Kết quả WMS suy luận từ SQL do mô hình tạo có cảnh báo độ tin cậy thấp. Đối chiếu số liệu với nguồn trước khi sử dụng.
 
+Trong mục **Nguồn** dưới câu trả lời Meibook, bấm tên tệp kèm số trang để xem ảnh trang gốc hoặc chọn báo cáo HTML để đọc tại chỗ. Chọn **Kích thước thật** để đọc chữ nhỏ. Dùng đúng máy chủ, tài khoản và chủ đề của cuộc trò chuyện. Báo cáo có thể hết hạn trên máy chủ. Với QA, ứng dụng hiển thị tên các view dữ liệu được dịch vụ trích dẫn.
+
 ## Duyệt thao tác và điều chỉnh yêu cầu
 
 - **Chỉ đọc** dành cho tra cứu và tính toán. Chuyển sang chế độ hỏi trước để lưu kết quả.

@@ -43,6 +43,8 @@ function record(message, event) {
           (s) =>
             s.label === event.source.label &&
             s.location === event.source.location &&
+            s.bookPage === event.source.bookPage &&
+            s.bookReport === event.source.bookReport &&
             s.attachmentId === event.source.attachmentId,
         )
       )
