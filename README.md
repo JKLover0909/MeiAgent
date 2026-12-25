@@ -49,7 +49,7 @@ The local tools profile supports direct commands and document search offline. A 
 
 - Review streamed answers, file references, task lists and calculation evidence. Queue a follow-up with Enter, interrupt with Ctrl+Enter, or stop with Escape twice. Ctrl+U attaches files. Drag, drop and paste are supported.
 - Organize conversations by workspace. Use pinned chats, archives, drafts, custom skills and optional notes. The interface supports Vietnamese, English and Japanese.
-- Create DOCX files with headings, lists, tables and charts. Create PPTX with speaker notes and charts. Replace text across formatting runs. Office previews focus on the document contents.
+- Create DOCX files with headings, lists, tables and charts. Create PPTX with speaker notes and charts. Replace text across formatting runs. Review table rows, embedded images and chart values. Search speaker notes and open slides in presentation order.
 - Process XLSX, CSV and TSV. Edit cells by address, evaluate common arithmetic formulas, filter rows, group records and compare full tables. Click a compared value to review its source row. Unsupported formulas without cached values require review.
 - Extract PDF text and render selected pages. Read local images. Preview Markdown, static HTML and SVG. Explore `.scene.json` 3D layouts in a Three.js viewport with orbit, zoom, measurements and a plan view.
 - Configure local programs and MCP servers with explicit approval. Review proposed changes, save a copy or decline. Recover older versions and deleted files from the local workspace.

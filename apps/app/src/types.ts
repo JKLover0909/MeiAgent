@@ -176,7 +176,26 @@ export type Summary = {
 };
 export type Entry = { path: string; name: string; size: number; folder: boolean; modified: number };
 export type Version = { path: string; id: string; created: number; kind: string; size: number };
-export type Unit = { label: string; text: string; image?: string; notes?: string; page?: number };
+export type ChartSeries = {
+  label: string;
+  rows: [string, number][];
+  truncated: boolean;
+};
+export type Unit = {
+  label: string;
+  text: string;
+  image?: string;
+  notes?: string;
+  page?: number;
+  style?: 'title' | 'heading1' | 'heading2' | 'heading3' | 'list';
+  table?: number;
+  row?: string[];
+  heading?: boolean;
+  charts?: ChartSeries[];
+  pictures?: string[];
+  pictureCount?: number;
+  caption?: string;
+};
 export type DocView = {
   path: string;
   size: number;

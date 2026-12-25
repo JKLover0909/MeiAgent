@@ -4,6 +4,7 @@ import { Busy } from '../ui';
 import { MarkdownView } from '../chat/Markdown';
 import { useLocale } from '../locale';
 import type { DocView } from '../types';
+import { OfficePage } from './OfficePage';
 
 const Scene = lazy(() => import('../scene/Scene'));
 
@@ -167,20 +168,5 @@ export function Content({
         ))}
       </div>
     );
-  return (
-    <div className={'document-paper ' + kind}>
-      {units.map((unit, i) => (
-        <div className="paragraph" key={i}>
-          <small>{unit.label}</small>
-          <p>{unit.text}</p>
-          {unit.notes && (
-            <details>
-              <summary>{t('Ghi chú', 'Notes', 'ノート')}</summary>
-              <p>{unit.notes}</p>
-            </details>
-          )}
-        </div>
-      ))}
-    </div>
-  );
+  return <OfficePage view={view} />;
 }

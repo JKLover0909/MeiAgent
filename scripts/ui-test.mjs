@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { api, gateway } from '../test/helpers/http.mjs';
 import { bookService } from '../test/helpers/meibook.mjs';
 import { demoRelease } from '../test/helpers/release.mjs';
-import { readOffice } from '../packages/documents/office.mjs';
+import { readOffice, createSlides, createWord } from '../packages/documents/office.mjs';
 import { readWorkbook } from '../packages/workbook/sheets.mjs';
 
 let browser;
@@ -294,6 +294,52 @@ test('Download page switches language, fits small screens and downloads the sele
     await page.locator('#guide code').waitFor();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
+});
+
+test('Office viewer shows Word tables and pictures, PowerPoint chart values and speaker notes', async (t) => {
+  const { page, folder, click, dialog, escape } = await ui(t);
+  const chart = { label: 'Quantity', labels: ['March', 'April'], values: [15, -4] };
+  writeFileSync(
+    join(folder, 'totals.docx'),
+    await createWord({
+      content: '# Monthly report\n- Check adjustments',
+      table: [
+        ['Month', 'Quantity'],
+        ['March', '15'],
+        ['April', '-4'],
+      ],
+      chart,
+    }),
+  );
+  writeFileSync(
+    join(folder, 'brief.pptx'),
+    await createSlides({
+      slides: [
+        { title: 'Returns', points: ['Investigate the negative balance'], notes: 'Ask the team', chart },
+      ],
+    }),
+  );
+  await click('Tệp dự án');
+  await page.locator('.file-scroll').getByText('totals.docx').click();
+  await dialog.locator('.heading1').filter({ hasText: 'Monthly report' }).waitFor();
+  await dialog.getByRole('columnheader', { name: 'Month' }).waitFor();
+  assert.equal(await dialog.locator('.office-table tr').count(), 3);
+  assert.ok(
+    await dialog.locator('.office-picture').evaluate(async (image) => {
+      await image.decode();
+      return image.naturalWidth > 0;
+    }),
+  );
+  await escape();
+  await page.locator('.file-scroll').getByText('brief.pptx').click();
+  await dialog.locator('.office-chart').getByText('-4', { exact: true }).waitFor();
+  assert.equal(await dialog.locator('.chart-row .decrease').count(), 1);
+  await dialog.getByText('Ghi chú', { exact: true }).click();
+  await dialog.getByText('Ask the team', { exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 780 });
+  assert.ok(
+    await dialog.locator('.slide-content').evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  );
 });
 
 test('Static HTML preview is isolated, Three.js uses real WebGL and interactive controls', async (t) => {

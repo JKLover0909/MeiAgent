@@ -21,7 +21,7 @@ import type { Artifact, DocView, FileRef, Version } from '../types';
 function location(file: FileRef) {
   const label = file.location || '';
   const match = label.match(/^(.+)!(\d+)/);
-  const number = match?.[2] || label.match(/^(?:L|Slide |p\. |¶)(\d+)/)?.[1];
+  const number = match?.[2] || label.match(/^(?:L|Slide |p\. |(?:\w+ )?¶)(\d+)/)?.[1];
   const row = Number(number) || 1;
   return { start: match ? Math.floor((row - 1) / 100) * 100 + 1 : row, sheet: match?.[1] };
 }

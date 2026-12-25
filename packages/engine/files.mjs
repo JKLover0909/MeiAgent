@@ -169,10 +169,11 @@ async function inspectDocument(ctx, { path, start = 1, limit = 60, render = fals
     scans: ctx.settings.sendImages,
     signal: ctx.signal,
   });
-  const units = view.units.map(({ image, ...unit }) => {
-    if (image) {
+  const units = view.units.map(({ image, pictures = [], ...unit }) => {
+    if (image || pictures.length) {
       requireThat(ctx.settings.sendImages, 'Image input is disabled');
-      ctx.images.push({ label: path + ' ' + unit.label, image });
+      for (const data of (image ? [image] : pictures).slice(0, 6))
+        ctx.images.push({ label: path + ' ' + unit.label, image: data });
     }
     return unit;
   });
@@ -245,7 +246,7 @@ export function addFileTools(add, ctx) {
   );
   add(
     'read_file',
-    'Read text, code, DOCX paragraphs, PPTX slides, tabular rows, images or PDF pages. Indices start at 1.',
+    'Read text, code, DOCX paragraphs and table rows, PPTX slides and notes, tabular rows, images or PDF pages. Indices start at 1. Use render for embedded Office pictures or PDF page images.',
     {
       path,
       start: z.number().int().positive().optional(),

@@ -17,52 +17,8 @@ import Pptx from 'pptxgenjs';
 import { officeParts, xmlDoc, xmlBytes, packOffice } from './archive.mjs';
 import { requireThat } from '../protocol/errors.mjs';
 
-const wordNamespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const slidesNamespace = 'http://schemas.openxmlformats.org/drawingml/2006/main';
-
-function sections(files, format) {
-  return Object.keys(files)
-    .filter((name) =>
-      format === 'docx'
-        ? /^word\/(?:document|header\d+|footer\d+|footnotes|endnotes)\.xml$/.test(name)
-        : /^ppt\/slides\/slide\d+\.xml$/.test(name),
-    )
-    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-}
-function groups(doc, format) {
-  const ns = format === 'docx' ? wordNamespace : slidesNamespace;
-  return Array.from(doc.getElementsByTagNameNS(ns, 'p'), (p) =>
-    Array.from(p.getElementsByTagNameNS(ns, 't')),
-  );
-}
-
-export function readOffice(bytes, format) {
-  const parts = officeParts(bytes);
-  const units = [];
-  for (const name of sections(parts, format)) {
-    const blocks = groups(xmlDoc(parts[name]), format);
-    const slide = Number(name.match(/slide(\d+)/)?.[1]);
-    if (format === 'pptx') {
-      const body = blocks.map((group) => group.map((node) => node.textContent).join('')).join('\n');
-      const notes = parts['ppt/notesSlides/notesSlide' + slide + '.xml'];
-      const notesText = notes
-        ? groups(xmlDoc(notes), format)
-            .flat()
-            .map((n) => n.textContent)
-            .join(' ')
-        : '';
-      units.push({ label: 'Slide ' + slide, text: body, ...(notesText ? { notes: notesText } : {}) });
-    } else {
-      const title = name === 'word/document.xml' ? '¶' : name.split('/')[1].replace('.xml', '') + ' ¶';
-      blocks.forEach((group, index) => {
-        const text = group.map((node) => node.textContent).join('');
-        if (text.trim()) units.push({ label: title + (index + 1), text });
-      });
-    }
-  }
-  requireThat(units.length, 'Document has no readable text');
-  return units;
-}
+import { sections, groups } from './office-content.mjs';
+export { readOffice } from './office-content.mjs';
 
 // Replace matches right-to-left using the original run offsets. Untouched runs keep their
 // formatting and all non-text parts of the package (pictures, tables, notes) survive the edit.
@@ -95,7 +51,7 @@ function replaceRuns(nodes, find, replacement) {
 export function editOffice(bytes, format, replacements) {
   const files = officeParts(bytes, { editing: true });
   let count = 0;
-  for (const name of sections(files, format)) {
+  for (const [index, name] of sections(files, format).entries()) {
     const doc = xmlDoc(files[name]);
     const paragraphs = groups(doc, format);
     let changed = 0;
@@ -104,7 +60,7 @@ export function editOffice(bytes, format, replacements) {
         typeof find === 'string' && find.length && typeof replace === 'string',
         'Specify text to find and replace',
       );
-      if (slide && name !== 'ppt/slides/slide' + slide + '.xml') continue;
+      if (slide && (format !== 'pptx' || index + 1 !== slide)) continue;
       for (const nodes of paragraphs) changed += replaceRuns(nodes, find, replace);
     }
     if (changed) files[name] = xmlBytes(doc);

@@ -1,4 +1,5 @@
 import { requireThat } from '../protocol/errors.mjs';
+import { unitText } from '../documents/office-content.mjs';
 import { readWorkbook } from '../workbook/sheets.mjs';
 import { extension } from '../workspace/files.mjs';
 
@@ -187,6 +188,7 @@ export async function runLocal(ctx, text, { invoke }) {
       } else {
         const { units, total } = await invoke('read_file', { path, limit: 30 });
         const excerpt = units
+          .map((unit) => ({ label: unit.label, text: unitText(unit) }))
           .filter((u) => u.text)
           .map((u) => '**' + u.label + '** ' + u.text)
           .join('\n\n');

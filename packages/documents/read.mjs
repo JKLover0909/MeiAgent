@@ -1,6 +1,6 @@
 import { extension, fingerprint } from '../workspace/files.mjs';
 import { requireThat, AppError } from '../protocol/errors.mjs';
-import { readOffice } from './office.mjs';
+import { readOffice, unitText } from './office-content.mjs';
 import { readPdf } from './pdf.mjs';
 import { readWorkbook } from '../workbook/sheets.mjs';
 import { previewSheet } from '../workbook/analysis.mjs';
@@ -47,7 +47,7 @@ export async function preview(
   if (ext === '.pdf')
     return { ...base, ...(await readPdf(bytes, { start, limit, render, scans, signal })) };
   if (ext === '.docx' || ext === '.pptx') {
-    const units = readOffice(bytes, ext.slice(1));
+    const units = readOffice(bytes, ext.slice(1), { start, limit, render, combineRows: true });
     return {
       ...base,
       kind: ext.slice(1),
@@ -123,7 +123,7 @@ export async function searchDocuments(
           sheet.rows.flatMap((row, i) => [{ label: sheet.name + '!' + (i + 1), text: row.join('\t') }]),
         );
       } else if (ext === '.docx' || ext === '.pptx') {
-        units = readOffice(raw, ext.slice(1));
+        units = readOffice(raw, ext.slice(1), { combineRows: true });
       } else if (ext === '.pdf') {
         units = (await readPdf(raw, { limit: 200, signal })).units;
       } else {
@@ -132,14 +132,15 @@ export async function searchDocuments(
           .map((text, i) => ({ label: 'L' + (i + 1), text }));
       }
       for (const unit of units) {
-        const text = normalize(unit.text);
+        const content = unitText(unit);
+        const text = normalize(content);
         if (!keywords.every((word) => text.includes(word))) continue;
         const index = text.indexOf(keywords[0]);
         const score = (text.includes(normalize(query)) ? 2 : 1) + keywords.length / (1 + text.length);
         matches.push({
           path,
           label: unit.label,
-          text: unit.text.slice(Math.max(0, index - 90), index + 220),
+          text: content.slice(Math.max(0, index - 90), index + 220),
           score,
         });
         if (matches.length > limit * 3) matches.sort((a, b) => b.score - a.score).splice(limit);
