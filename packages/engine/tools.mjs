@@ -3,6 +3,7 @@ import { requireThat } from '../protocol/errors.mjs';
 import { addFileTools } from './files.mjs';
 import { useServer } from '../integrations/mcp.mjs';
 import { command } from '../integrations/process.mjs';
+import { saveSkill, skillFields } from '../skills/catalog.mjs';
 
 const vector = z.array(z.number().min(-1000).max(1000)).length(3);
 const sceneItem = z.object({
@@ -64,6 +65,18 @@ export function createTools(ctx) {
     requireThat(skill, 'Unknown skill');
     return { instructions: skill.prompt };
   });
+  add(
+    'create_skill',
+    'Propose reusable instructions for this project when the user asks to save a skill. Each new skill requires explicit approval.',
+    skillFields,
+    async ({ name, prompt }) => {
+      await ctx.approvals.decide(ctx, { kind: 'skill', detail: name + '\n\n' + prompt });
+      const saved = saveSkill(ctx.db, ctx.space.id, { name, prompt });
+      ctx.skills.push(saved);
+      return { saved: true, id: saved.id, name };
+    },
+    true,
+  );
 
   add(
     'scene_write',

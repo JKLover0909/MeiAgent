@@ -113,7 +113,7 @@ const definitions = [
     'Thiết kế kỹ năng',
     'Design a skill',
     'スキル作成',
-    'Identify a reusable task. Define when the skill should apply, required inputs, steps, constraints, expected output and a realistic acceptance test. Provide the proposed instructions so the owner can review and save them in Settings.',
+    'Identify a reusable task. Define when the skill should apply, required inputs, steps, constraints, expected output and a realistic acceptance test. If asked to save the skill, use create_skill to present the instructions for approval.',
   ],
 ];
 export const builtins = definitions.map(([id, vi, en, ja, prompt]) => ({
@@ -125,12 +125,20 @@ export const builtins = definitions.map(([id, vi, en, ja, prompt]) => ({
 export function catalog(store, workspace) {
   return [...builtins, ...store.get('skills:' + workspace, [])];
 }
+export const skillFields = {
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(75)
+    .regex(/^[^\r\n\0]+$/),
+  prompt: z.string().trim().min(3).max(12000),
+};
 export function saveSkill(store, workspace, input) {
   const { id, name, prompt } = z
     .object({
       id: z.uuid().optional(),
-      name: z.string().trim().min(1).max(75),
-      prompt: z.string().trim().min(3).max(12000),
+      ...skillFields,
     })
     .parse(input);
   const key = 'skills:' + workspace;

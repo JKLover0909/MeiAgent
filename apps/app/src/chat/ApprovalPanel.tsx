@@ -17,6 +17,7 @@ export function ApprovalPanel({ request }: { request: Approval }) {
     trash: t('Chuyển vào thùng rác', 'Move to trash', 'ゴミ箱に移動'),
     command: t('Chạy lệnh trên máy', 'Run a local command', 'コマンドの実行'),
     memory: t('Ghi nhớ trong dự án', 'Save a project memory', 'プロジェクトに記憶'),
+    skill: t('Lưu kỹ năng cho dự án', 'Save a project skill', 'プロジェクトにスキルを保存'),
     connect: t('Kết nối máy chủ MCP', 'Connect to MCP server', 'MCP に接続'),
     mcp: t('Gọi công cụ MCP', 'Use MCP tool', 'MCP ツールの使用'),
   };

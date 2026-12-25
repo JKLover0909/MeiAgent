@@ -50,6 +50,7 @@ function Steps({ items }: { items: Step[] }) {
     scene_write: t('Tạo mô hình 3D', 'Build 3D scene', '3D を作成'),
     conversation_search: t('Tra cứu cuộc trò chuyện', 'Search chats', '会話を検索'),
     use_skill: t('Dùng kỹ năng', 'Use skill', 'スキルを使用'),
+    create_skill: t('Tạo kỹ năng', 'Create skill', 'スキルを作成'),
     run_command: t('Chạy lệnh', 'Run command', 'コマンドを実行'),
     mcp: 'MCP',
   };

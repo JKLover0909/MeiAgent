@@ -124,6 +124,49 @@ function stream(res, items) {
   res.end('data: [DONE]\r\n\r\n');
 }
 
+test('A model can propose workspace skills only after review, including in automatic mode', async (t) => {
+  const skill = { name: 'Check summary', prompt: 'Compare the supplied totals with their source rows.' };
+  const remote = await gateway(t, ({ res, index }) => {
+    if (index === 0)
+      return stream(res, [
+        {
+          tool_calls: [
+            {
+              id: 'skill',
+              index: 0,
+              function: {
+                name: 'create_skill',
+                arguments: JSON.stringify(skill),
+              },
+            },
+          ],
+        },
+      ]);
+    stream(res, [{ content: 'Ready.' }]);
+  });
+  const { call, until } = await api(t, { MEIAGENT_BASE_URL: remote.base, MEIAGENT_MODELS: 'demo' });
+  const { initial: workspace } = await call('bootstrap');
+  const { id: thread } = await call('newThread', { workspace });
+  const list = async () => (await call('project', { id: workspace })).skills.filter((s) => !s.builtin);
+  await call('run', { thread, model: 'demo', text: 'Create a skill to check summaries', mode: 'auto' });
+  const { approval } = await until(thread, (s) => s.approval);
+  assert.equal(approval.kind, 'skill');
+  assert.equal(approval.remember, false);
+  assert.equal(approval.detail, skill.name + '\n\n' + skill.prompt);
+  assert.deepEqual(await list(), []);
+  await call('decide', { id: approval.id, thread, choice: 'allow' });
+  await until(thread, (s) => !s.running);
+  const [saved] = await list();
+  assert.equal(saved.prompt, skill.prompt);
+  await call('run', { thread, model: 'demo', text: 'Summarize', skillId: saved.id, mode: 'read' });
+  await until(thread, (s) => !s.running);
+  assert.ok(remote.seen.at(-1).body.messages[0].content.includes(skill.prompt));
+  assert.equal(
+    remote.seen.at(-1).body.tools.some((tool) => tool.function.name === 'create_skill'),
+    false,
+  );
+});
+
 test('real HTTP model stream assembles split calls, reads source and requests permission before writing', async (t) => {
   const service = await gateway(t, ({ res, index }) => {
     if (index === 0)

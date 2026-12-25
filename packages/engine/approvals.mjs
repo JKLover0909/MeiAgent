@@ -9,7 +9,7 @@ export class Approvals {
   async decide(ctx, action) {
     ctx.signal.throwIfAborted();
     const risky =
-      ['trash', 'command', 'connect', 'memory', 'mcp'].includes(action.kind) ||
+      ['trash', 'command', 'connect', 'memory', 'skill', 'mcp'].includes(action.kind) ||
       (action.path && isActive(action.path)) ||
       (action.destination && isActive(action.destination));
     if (ctx.mode === 'read') throw new AppError('Read-only mode', 403, 'read_only');

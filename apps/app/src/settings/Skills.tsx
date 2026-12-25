@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
   ClipboardList,
+  Download,
   FileSpreadsheet,
   FileText,
   Files,
@@ -16,9 +17,10 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useDesk } from '../desk';
-import { call } from '../api';
+import { call, downloadBlob } from '../api';
 import { useLocale } from '../locale';
 import { Dialog, ToolButton, Busy } from '../ui';
 import type { Skill } from '../types';
@@ -52,7 +54,40 @@ export function Skills() {
   const [prompt, setPrompt] = useState('');
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
   const workspace = project.workspace.id;
+  async function importSkill(file: File) {
+    setProblem('');
+    setPending(true);
+    try {
+      if (!/\.(?:md|txt)$/i.test(file.name) || !file.size || file.size > 64000) throw Error();
+      const raw = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()).trim();
+      if (raw.includes('\0')) throw Error();
+      const title = /^#\s+([^\r\n]+)\r?\n/.exec(raw);
+      const instructions = raw.slice(title?.[0].length || 0).trim();
+      const label = (title?.[1] || file.name.replace(/\.[^.]+$/, '')).trim();
+      if (!label || label.length > 75 || instructions.length < 3 || instructions.length > 12000)
+        throw Error();
+      open();
+      setName(label);
+      setPrompt(instructions);
+    } catch {
+      setProblem(
+        t(
+          'Chọn tệp Markdown hoặc TXT dạng UTF-8, tên tối đa 75 ký tự và hướng dẫn từ 3 đến 12.000 ký tự.',
+          'Choose UTF-8 Markdown or TXT with a name up to 75 characters and 3–12,000 characters of instructions.',
+          'UTF-8 の Markdown または TXT を選択し、名前は75文字以内、指示は3～12,000文字にしてください。',
+        ),
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+  function exportSkill() {
+    const safeName = name.trim().replace(/[^\p{L}\p{M}\p{N} _-]+/gu, '-') || 'skill';
+    const content = '# ' + name.trim() + '\n\n' + prompt.trim() + '\n';
+    downloadBlob(new Blob([content], { type: 'text/markdown;charset=utf-8' }), safeName + '.md');
+  }
   function open(item?: Skill) {
     setSelected(item);
     setName(item?.names[lang] || '');
@@ -72,6 +107,7 @@ export function Skills() {
       const skill = { id: selected?.builtin ? undefined : selected?.id, name, prompt };
       await call('saveSkill', { workspace, skill });
       await refresh();
+      setQuery('');
       back();
     } catch (err) {
       setProblem((err as Error).message);
@@ -124,6 +160,15 @@ export function Skills() {
             </p>
           )}
           <div className="prompt-actions">
+            {selected && (
+              <ToolButton
+                label={t('Tải kỹ năng', 'Download skill', 'スキルをダウンロード')}
+                disabled={!name.trim() || prompt.trim().length < 3}
+                onClick={exportSkill}
+              >
+                <Download />
+              </ToolButton>
+            )}
             {selected && !selected.builtin && (
               <ToolButton
                 label={remove}
@@ -193,11 +238,34 @@ export function Skills() {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            <button className="primary" onClick={() => open()}>
+            <input
+              ref={picker}
+              hidden
+              type="file"
+              accept=".md,.txt"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void importSkill(file);
+              }}
+            />
+            <ToolButton
+              label={t('Nhập kỹ năng', 'Import skill', 'スキルを読み込む')}
+              disabled={pending}
+              onClick={() => picker.current?.click()}
+            >
+              {pending ? <Busy /> : <Upload />}
+            </ToolButton>
+            <button className="primary" disabled={pending} onClick={() => open()}>
               <Plus />
               {newSkill}
             </button>
           </div>
+          {problem && (
+            <p role="alert" className="error">
+              {problem}
+            </p>
+          )}
           <div className="skill-grid">
             {filtered.map((item) => {
               const Icon = icons[item.id] || Sparkles;

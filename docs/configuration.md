@@ -38,6 +38,12 @@ When the [managed email gateway](model-gateway.md) is configured, it controls th
 
 The first verified identity binds the managed profile to its email and gateway. A different identity needs its own profile. Logout stops active tasks and clears the active credentials. Feedback stays on the device until the user configures a receiver and submits. Receivers should deduplicate by `Idempotency-Key`.
 
+## Project skills
+
+Choose **Skills → Create skill** to add instructions for the active workspace. The import button accepts a UTF-8 Markdown or text file. Use a first line like `# Review purchase orders` for the display name or let the app use the file name. Review the text and save it. Open an existing skill and choose **Download skill** to export its name and instructions as Markdown.
+
+A connected model can also propose a skill with the `create_skill` tool. The approval prompt displays the complete name and instructions. Saving a proposed skill requires a separate decision in both Ask first and Automatic modes.
+
 ## File and task limits
 
 - Attach up to eight files per turn, each up to 24 MiB. Inline image input is capped at 10 MiB per image. The model receives bounded excerpts and up to six images in one group. Read additional pages with a specific range.

@@ -258,6 +258,31 @@ test('Review and restore a queued follow-up after a service restart', async (t) 
   assert.equal(await input.inputValue(), 'Check the totals');
 });
 
+test('Imported skills open as editable drafts and round-trip through Markdown', async (t) => {
+  const { page, dialog, modal, click, call } = await ui(t);
+  const source = '# Kiểm tra số liệu\n\nSo sánh tổng theo từng đơn vị.\n';
+  await click('Kỹ năng');
+  const choosing = page.waitForEvent('filechooser');
+  await modal('Nhập kỹ năng');
+  await (
+    await choosing
+  ).setFiles({ name: 'review.md', mimeType: 'text/markdown', buffer: Buffer.from(source) });
+  const name = dialog.getByLabel('Tên kỹ năng');
+  await name.waitFor();
+  assert.equal(await name.inputValue(), 'Kiểm tra số liệu');
+  const workspace = (await call('bootstrap')).initial;
+  const own = async () => (await call('project', { id: workspace })).skills.filter((s) => !s.builtin);
+  assert.deepEqual(await own(), []);
+  await modal('Lưu');
+  await modal('Kiểm tra số liệu');
+  assert.equal((await own()).length, 1);
+  const downloading = page.waitForEvent('download');
+  await modal('Tải kỹ năng');
+  const download = await downloading;
+  assert.equal(download.suggestedFilename(), 'Kiểm tra số liệu.md');
+  assert.equal(readFileSync(await download.path(), 'utf8'), source);
+});
+
 test('The managed login screen connects to the gateway and starts a streamed task', async (t) => {
   const { env, email, mailbox } = await managed(t);
   const { page, folder, send, done, click } = await ui(t, env);
