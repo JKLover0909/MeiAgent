@@ -12,6 +12,7 @@ import { createRoutes } from './routes.mjs';
 import { registerWorkspace } from '../../../packages/workspace/files.mjs';
 import { Updates } from '../../../packages/integrations/updates.mjs';
 import { AppError, requireThat, publicError } from '../../../packages/protocol/errors.mjs';
+import { decode } from '../../../packages/protocol/http.mjs';
 
 const staticDir = resolve(import.meta.dirname, '../../app/dist');
 const types = {
@@ -36,21 +37,6 @@ const headers = {
 function json(response, status, data) {
   response.writeHead(status, { ...headers, 'Content-Type': 'application/json;charset=utf-8' });
   response.end(JSON.stringify(data));
-}
-async function decode(req, limit = 2000000) {
-  requireThat(req.headers['content-type']?.split(';')[0] === 'application/json', 'Expected JSON', 415);
-  let size = 0;
-  const chunks = [];
-  for await (const part of req) {
-    size += part.length;
-    requireThat(size <= limit, 'Payload is too large', 413);
-    chunks.push(part);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString());
-  } catch {
-    throw new AppError('Invalid JSON');
-  }
 }
 function serve(route, response) {
   const file = route === '/' ? 'index.html' : route.slice(1);
@@ -94,6 +80,14 @@ export async function startServer({
     .map((s) => s.trim())
     .filter(Boolean);
   const runs = new Runs({ settings, db, commands, broadcast });
+  function lockClients() {
+    for (const stream of clients) stream.end('{"type":"locked"}\n');
+    clients.clear();
+  }
+  settings.onExpire = () => {
+    lockClients();
+    void runs.stopAll().then(() => settings.bookLogout());
+  };
   const updates = new Updates({ profile, env, version: pkg.version, notify: broadcast });
   const routes = createRoutes({ settings, db, runs, native, commands, initial, updates });
   const token = randomBytes(32).toString('base64url');
@@ -144,7 +138,7 @@ export async function startServer({
     const args = await decode(req, ['attach', 'upload'].includes(op) ? 35 * 1024 * 1024 : 3500000);
     requireThat(args && typeof args === 'object' && !Array.isArray(args), 'Expected a JSON object');
     const value = await routes.call(op, args);
-    if (op === 'logout') for (const stream of clients) stream.end('{"type":"locked"}\n');
+    if (op === 'logout') lockClients();
     return json(res, 200, value);
   }
   const server = createServer((req, res) => {

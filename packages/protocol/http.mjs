@@ -1,5 +1,21 @@
 import { AppError, requireThat } from './errors.mjs';
 
+export async function decode(req, limit = 2000000) {
+  requireThat(req.headers['content-type']?.split(';')[0] === 'application/json', 'Expected JSON', 415);
+  let size = 0;
+  const chunks = [];
+  for await (const part of req) {
+    size += part.length;
+    requireThat(size <= limit, 'Payload is too large', 413);
+    chunks.push(part);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString());
+  } catch {
+    throw new AppError('Invalid JSON');
+  }
+}
+
 export function endpoint(value) {
   let url;
   try {

@@ -244,6 +244,8 @@ export class Runs {
       job.controller.signal.throwIfAborted();
       meta.status = 'done';
     } catch (error) {
+      if (error.code === 'credentials' && !model.startsWith('book:') && model !== 'local')
+        this.settings.expireAccount();
       if (job.controller.signal.aborted) meta.status = 'stopped';
       else {
         meta.status = error.code === 'declined' ? 'declined' : 'error';

@@ -27,13 +27,13 @@ The Meibook adapter supports Chat, Work and query modes. It sends file attachmen
 
 For a password-enabled deployment, open **Settings → Models → Meibook** and enter the HTTPS service URL. Select email sign-in, enter your account details and choose **Save and sign in**. The service must accept its own origin for password calls. Complete activation or a required first password change in Meibook itself. The local service keeps the session in memory and checks its identity before each new turn. Sign in again after restarting the application or when the session expires. Sign out of Meibook before switching servers. Use separate profiles when sharing a machine because local transcripts are retained.
 
-When the managed email gateway is configured, it controls the model URL and list. Default model routing is the gateway URL plus `/v1`. The gateway accepts the following requests.
+When the [managed email gateway](model-gateway.md) is configured, it controls the model URL and list. Default model routing is the gateway URL plus `/v1`. The gateway accepts the following requests.
 
 | Request | Contract |
 | --- | --- |
 | `POST /auth/request` | Send `email` and `device`. Receive `nonce` and an optional `resend_after` in seconds. |
 | `POST /auth/verify` | Send `email`, `nonce`, `code` and `device`. Receive a bearer `token`. |
-| `GET /auth/me` | Return the authenticated `email`. |
+| `GET /auth/me` | Return the authenticated `email`. Optional `models` lists allowed IDs and `expiresAt` gives the expiration time in Unix milliseconds. |
 | `POST /auth/logout` | Invalidate the bearer token. |
 
 The first verified identity binds the managed profile to its email and gateway. A different identity needs its own profile. Logout stops active tasks and clears the active credentials. Feedback stays on the device until the user configures a receiver and submits. Receivers should deduplicate by `Idempotency-Key`.

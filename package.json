@@ -18,6 +18,7 @@
     "web": "node scripts/run.mjs web",
     "start": "node apps/server/src/start.mjs",
     "release:serve": "node deploy/release-host/start.mjs",
+    "gateway:serve": "node deploy/model-gateway/start.mjs",
     "release:sign": "node scripts/sign-release.mjs",
     "feedback:export": "node scripts/export-feedback.mjs",
     "desktop": "node scripts/run.mjs built",

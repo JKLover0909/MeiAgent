@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { api, gateway } from '../test/helpers/http.mjs';
 import { bookService } from '../test/helpers/meibook.mjs';
+import { managed } from '../test/helpers/managed.mjs';
 import { demoRelease } from '../test/helpers/release.mjs';
 import { readOffice, createSlides, createWord } from '../packages/documents/office.mjs';
 import { readWorkbook } from '../packages/workbook/sheets.mjs';
@@ -221,6 +222,27 @@ test('Real model settings form, streaming, queue removal, skill selection and st
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await page.locator('.answer').getByText('Đã dừng', { exact: true }).waitFor();
+});
+
+test('The managed login screen connects to the gateway and starts a streamed task', async (t) => {
+  const { env, email, mailbox } = await managed(t);
+  const { page, folder, send, done, click } = await ui(t, env);
+  writeFileSync(join(folder, 'sample.txt'), '25 boxes');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await click('Nhận mã');
+  const code = page.getByLabel('Mã xác nhận trong email');
+  await code.waitFor();
+  assert.equal(mailbox.length, 1);
+  await code.fill(mailbox[0].code);
+  await click('Đăng nhập');
+  await page.locator('.models .menu-trigger').getByText('sample-agent').waitFor();
+  await send('Read sample.txt');
+  await done();
+  await page.getByText('The sample contains 25 boxes.', { exact: true }).waitFor();
+  await click('Cài đặt');
+  await click('Đăng xuất');
+  await page.locator('dialog[open]').last().getByRole('button', { name: 'Đăng xuất' }).click();
+  await page.locator('.auth-card').waitFor();
 });
 
 test('Sign in to Meibook, send a question, sign out and clear the account indicator', async (t) => {

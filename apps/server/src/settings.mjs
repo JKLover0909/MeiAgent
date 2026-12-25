@@ -35,6 +35,7 @@ const options = z
 export class Settings {
   #book = null;
   #closing = new AbortController();
+  #expiry;
   constructor(store, { vault, env = process.env } = {}) {
     this.store = store;
     this.vault = vault;
@@ -122,6 +123,7 @@ export class Settings {
     const account = await signInMeibook(meibookUrl, meibookLogin, this.#closing.signal);
     try {
       this.#closing.signal.throwIfAborted();
+      requireThat(this.unlocked, 'Sign in to MeiAgent again', 401);
       this.update({ ...rest, employeeId: '' });
       this.#book = account;
       return this.view();
@@ -153,6 +155,7 @@ export class Settings {
   }
   async close() {
     this.#closing.abort();
+    clearTimeout(this.#expiry);
     await this.bookLogout();
   }
   update(changes) {
@@ -200,12 +203,44 @@ export class Settings {
     );
     if (bind && !owner) this.store.set('profileOwner', { identity, gateway: this.gateway });
   }
+  acceptAccount(me, token) {
+    this.#closing.signal.throwIfAborted();
+    const allowed = me.models === undefined ? undefined : z.array(modelId).max(40).parse(me.models);
+    const selected = this.defaults.models;
+    const list =
+      allowed && selected.length ? selected.filter((id) => allowed.includes(id)) : (allowed ?? selected);
+    const expires = me.expiresAt;
+    if (expires !== undefined)
+      requireThat(Number.isSafeInteger(expires) && expires > Date.now(), 'Sign in again', 401);
+    this.checkOwner(me.email, true);
+    if (token) {
+      this.vault?.set('auth:' + this.gateway, token);
+      this.secret = token;
+    }
+    this.account = me.email;
+    this.current.models = list;
+    this.pending = null;
+    clearTimeout(this.#expiry);
+    if (expires) {
+      const check = () => {
+        const remaining = expires - Date.now();
+        if (remaining <= 0) return this.expireAccount();
+        this.#expiry = setTimeout(check, Math.min(remaining, 2147483647));
+        this.#expiry.unref();
+      };
+      check();
+    }
+  }
+  expireAccount() {
+    if (!this.account) return;
+    this.clearLogin();
+    this.onExpire?.();
+  }
   async resume() {
     if (!this.gateway || !this.secret) return;
     try {
       const me = await getJSON(this.gateway + '/auth/me', { token: this.secret, timeout: 7000 });
-      this.checkOwner(me.email, true);
-      this.account = me.email;
+      this.acceptAccount(me);
     } catch (error) {
       if (error.status === 401) this.clearLogin();
     }
@@ -240,14 +275,11 @@ export class Settings {
     const me = await getJSON(this.gateway + '/auth/me', { token: reply.token, timeout: 7000 });
     requireThat(me.email?.toLowerCase() === email.toLowerCase(), 'Account check failed', 401);
     requireThat(this.pending?.nonce === nonce && !this.account, 'Request a new code');
-    this.checkOwner(email, true);
-    this.vault?.set('auth:' + this.gateway, reply.token);
-    this.secret = reply.token;
-    this.account = email;
-    this.pending = null;
+    this.acceptAccount(me, reply.token);
     return { ok: true };
   }
   clearLogin() {
+    clearTimeout(this.#expiry);
     this.secret = '';
     this.pending = null;
     this.account = null;

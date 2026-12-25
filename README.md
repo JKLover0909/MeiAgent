@@ -71,6 +71,7 @@ The local tools profile supports direct commands and document search offline. A 
 | `packages/protocol` | Network and error handling |
 | `packaging/download-page` | Vietnamese, English and Japanese download pages, built-in guides and examples |
 | `deploy/release-host` | Optional signed installer feed, resumable downloads and feedback inbox |
+| `deploy/model-gateway` | Optional email sign-in, session handling and streaming model proxy |
 
 ## Verify and package
 
@@ -85,4 +86,4 @@ pnpm package:dir
 
 Use `pnpm package:win` on Windows for an NSIS installer. On Linux, run `pnpm package:linux` for an AppImage or `pnpm package:deb` for a Debian package with desktop integration. The output is in `release/`. Packaging is local. A build produces `THIRD_PARTY_NOTICES.txt` from installed packages and includes it in the desktop bundle.
 
-[Configuration and limits](docs/configuration.md) · [Runtime and data flow](docs/runtime.md) · [Distribution](docs/distribution.md)
+[Configuration and limits](docs/configuration.md) · [Runtime and data flow](docs/runtime.md) · [Managed gateway](docs/model-gateway.md) · [Distribution](docs/distribution.md)
