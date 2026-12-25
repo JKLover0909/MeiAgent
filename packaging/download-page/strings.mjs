@@ -16,7 +16,7 @@ export const text = {
     topics: [
       [
         'Cài đặt và chọn thư mục',
-        'Trên Windows, mở tệp .exe và chọn nơi cài đặt. Trên Linux, cấp quyền chạy cho tệp AppImage rồi mở tệp. Tạo thư mục cho dự án đầu tiên và chọn thư mục đó trong ứng dụng.',
+        'Trên Windows, mở tệp .exe và chọn nơi cài đặt. Trên Linux, mở gói .deb bằng trình cài đặt hoặc cấp quyền chạy cho tệp AppImage rồi mở tệp. Tạo thư mục cho dự án đầu tiên và chọn thư mục đó trong ứng dụng.',
       ],
       [
         'Đọc và chỉnh sửa tài liệu',
@@ -55,7 +55,7 @@ export const text = {
     topics: [
       [
         'Install and choose a folder',
-        'On Windows, open the .exe and select the installation folder. On Linux, mark the AppImage as executable and open it. Create a project folder and select it in the app.',
+        'On Windows, open the .exe and select the installation folder. On Linux, open the .deb with the package installer or mark the AppImage as executable and run it. Create a project folder and select it in the app.',
       ],
       [
         'Read and edit documents',
@@ -94,7 +94,7 @@ export const text = {
     topics: [
       [
         'インストールとフォルダーの選択',
-        'Windows では .exe を開いてインストール先を選びます。Linux では AppImage に実行権限を付けて開きます。プロジェクト用のフォルダーを作成し、アプリで選んでください。',
+        'Windows では .exe を開いてインストール先を選びます。Linux では .deb をインストールするか、AppImage に実行権限を付けて開きます。プロジェクト用のフォルダーを作成し、アプリで選んでください。',
       ],
       [
         '文書の読み込みと編集',

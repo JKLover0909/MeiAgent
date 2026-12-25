@@ -22,6 +22,7 @@ linux:
   syncDesktopName: true
   icon: apps/desktop/resources/icon.png
   category: Office
+  maintainer: JKLover0909 <91818891+JKLover0909@users.noreply.github.com>
   target: AppImage
 win:
   icon: apps/desktop/resources/icon.png

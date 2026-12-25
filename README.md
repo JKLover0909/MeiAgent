@@ -14,7 +14,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-For a browser session, run `pnpm web` and open the local link printed in the terminal. The link grants access to the current session. Keep it private. The server binds to loopback on an available port.
+For a browser session, run `pnpm web` and open the local link printed in the terminal. The link grants access to the current session. Keep it private. The server binds to loopback on an available port. On Linux, the source launcher also starts browser mode when the display or Electron sandbox is unavailable. Browser mode uses its own profile. System folder selection and OS key storage require the desktop client.
 
 To try a task offline, select **Local tools**, type the following message and approve the file creation.
 
@@ -83,6 +83,6 @@ pnpm package:dir
 
 `pnpm check` checks the dependency lockfile, JavaScript syntax, TypeScript, server tests and the browser build. Set `CHROME_BIN` to choose a browser. Use `xvfb-run -a pnpm test:desktop` on a headless Linux test machine. A packaged binary path can be passed to the desktop test.
 
-Run `pnpm package:win` on Windows for an NSIS installer or `pnpm package:linux` on Linux for an AppImage. The output is in `release/`. Packaging is local. A build produces `THIRD_PARTY_NOTICES.txt` from installed packages and includes it in the desktop bundle.
+Use `pnpm package:win` on Windows for an NSIS installer. On Linux, run `pnpm package:linux` for an AppImage or `pnpm package:deb` for a Debian package with desktop integration. The output is in `release/`. Packaging is local. A build produces `THIRD_PARTY_NOTICES.txt` from installed packages and includes it in the desktop bundle.
 
 [Configuration and limits](docs/configuration.md) · [Runtime and data flow](docs/runtime.md) · [Distribution](docs/distribution.md)

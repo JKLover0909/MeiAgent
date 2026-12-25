@@ -4,7 +4,7 @@ The optional release host serves a single signed build, the download page in thr
 
 ## Stage a build
 
-Build the installers on their target operating systems. Copy the desired files into a new staging directory. Use one application version for all platforms in the directory.
+Build the installers on their target operating systems. Copy the desired files into a new staging directory. Use one application version for all platforms in the directory. Select one installer per platform and architecture. For example, the Linux x64 entry may use either an AppImage or a Debian package such as `MeiAgent-0.1.0-linux-amd64.deb`.
 
 Set `MEIAGENT_SIGNING_KEY_FILE` on the signing machine to the path of the private Ed25519 key in PEM format. Keep the private key outside staging. Run the command from the source checkout matching the built version, substituting your actual artifact names.
 

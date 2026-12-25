@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "A desktop workspace for AI-assisted documents, data and code.",
+  "homepage": "https://github.com/JKLover0909/MeiAgent",
   "author": "JKLover0909",
   "desktopName": "meiagent.desktop",
   "license": "UNLICENSED",
@@ -30,7 +31,8 @@
     "test:desktop": "node scripts/desktop-test.mjs",
     "package:dir": "node scripts/package.mjs dir",
     "package:win": "node scripts/package.mjs win32",
-    "package:linux": "node scripts/package.mjs linux"
+    "package:linux": "node scripts/package.mjs linux",
+    "package:deb": "node scripts/package.mjs linux deb"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

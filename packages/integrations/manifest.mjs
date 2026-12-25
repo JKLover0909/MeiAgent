@@ -4,8 +4,13 @@ import { requireThat } from '../protocol/errors.mjs';
 export const signingDomain = Buffer.from('MeiAgent release v1\n');
 export const maxInstaller = 1024 ** 3;
 export function checkInstaller(platform, name) {
-  const extension = { linux: '.AppImage', win32: '.exe', darwin: '.dmg' }[platform.split('-')[0]];
-  requireThat(extension && name.endsWith(extension), 'Installer extension does not match its platform');
+  const extensions = { linux: ['.AppImage', '.deb'], win32: ['.exe'], darwin: ['.dmg'] }[
+    platform.split('-')[0]
+  ];
+  requireThat(
+    extensions?.some((ext) => name.endsWith(ext)),
+    'Installer extension does not match its platform',
+  );
 }
 const versionFormat = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/;
 
