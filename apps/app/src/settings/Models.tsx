@@ -4,6 +4,7 @@ import { call } from '../api';
 import { useLocale } from '../locale';
 import { Busy, ToolButton } from '../ui';
 import { Toggle, type Fields } from './fields';
+import { Meibook } from './Meibook';
 
 export function Models({ settings, changes, update }: Fields) {
   const { t, remove } = useLocale();
@@ -184,36 +185,7 @@ export function Models({ settings, changes, update }: Fields) {
         )}
       />
       <hr />
-      <h3>Meibook</h3>
-      <label>
-        {t('Địa chỉ API Meibook', 'Meibook API URL', 'Meibook API の URL')}
-        <input
-          type="url"
-          value={settings.meibookUrl}
-          placeholder="https://meibook.example.org"
-          onChange={(e) => update({ meibookUrl: e.target.value })}
-        />
-      </label>
-      {settings.meibookUrl && (
-        <div className="fields">
-          <label>
-            {t('Mã nhân viên', 'Employee ID', '社員番号')}
-            <input
-              maxLength={32}
-              value={settings.employeeId}
-              onChange={(e) => update({ employeeId: e.target.value })}
-            />
-          </label>
-          <label>
-            {t('Chủ đề tài liệu', 'Research topic ID', '資料のトピック ID')}
-            <input
-              maxLength={100}
-              value={settings.researchTopic}
-              onChange={(e) => update({ researchTopic: e.target.value })}
-            />
-          </label>
-        </div>
-      )}
+      <Meibook settings={settings} changes={changes} update={update} />
     </div>
   );
 }

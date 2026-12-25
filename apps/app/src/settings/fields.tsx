@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import type { Settings } from '../types';
 export type Changes = Partial<
-  Omit<Settings, 'account' | 'encryptedStorage' | 'hasKey' | 'authRequired'>
-> & { apiKey?: string };
+  Omit<Settings, 'account' | 'meibookAccount' | 'encryptedStorage' | 'hasKey' | 'authRequired'>
+> & { apiKey?: string; meibookLogin?: { email: string; password: string } };
 export type Fields = { settings: Settings; changes: Changes; update: (value: Changes) => void };
 
 export function Toggle({

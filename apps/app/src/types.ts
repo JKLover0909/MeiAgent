@@ -13,6 +13,8 @@ export type Settings = {
   hasKey: boolean;
   encryptedStorage: boolean;
   meibookUrl: string;
+  meibookAuth: 'direct' | 'password';
+  meibookAccount: string | null;
   employeeId: string;
   researchTopic: string;
   reasoning: string;

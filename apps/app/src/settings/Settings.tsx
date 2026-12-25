@@ -388,7 +388,13 @@ export function SettingsDialog({ tab }: { tab: Tab }) {
           {cancel}
         </button>
         <button className="primary" disabled={pending || !Object.keys(changes).length} onClick={persist}>
-          {pending ? <Busy /> : save}
+          {pending ? (
+            <Busy />
+          ) : changes.meibookLogin ? (
+            t('Lưu và đăng nhập', 'Save and sign in', '保存してログイン')
+          ) : (
+            save
+          )}
         </button>
       </footer>
     </Dialog>

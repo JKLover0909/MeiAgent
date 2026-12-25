@@ -180,7 +180,7 @@ export class Runs {
     const id = payload.thread;
     const thread = this.db.thread(id);
     const settings = this.settings.current;
-    const scope = historyScope(payload, settings);
+    const scope = historyScope(payload, settings, this.settings.bookIdentity());
     const history = this.db.messages(id).filter((message) => message.meta.scope === scope);
     const space = new Workspace(this.db, thread.workspace);
     const attachments = payload.attachments.map((fileId) => {
@@ -237,8 +237,10 @@ export class Runs {
         commands: this.commands,
         emit,
       };
-      if (model !== 'local' && !model.startsWith('book:')) ctx.connection = this.settings.credentials();
-      await runAgent(ctx, { ...payload, history });
+      if (model.startsWith('book:')) ctx.book = await this.settings.bookAccess(ctx.signal);
+      else if (model !== 'local') ctx.connection = this.settings.credentials();
+      const result = await runAgent(ctx, { ...payload, history });
+      if (model.startsWith('book:')) meta.includeInContext = result.includeInContext;
       job.controller.signal.throwIfAborted();
       meta.status = 'done';
     } catch (error) {

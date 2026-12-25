@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { requireThat, AppError } from '../../../packages/protocol/errors.mjs';
 import { endpoint, getJSON } from '../../../packages/protocol/http.mjs';
+import { signInMeibook } from '../../../packages/integrations/meibook-account.mjs';
 
 const string = z.string().trim();
 const modelId = string
@@ -18,6 +19,7 @@ const options = z
     baseUrl: string.max(512),
     models: z.array(modelId).max(40),
     meibookUrl: string.max(512),
+    meibookAuth: z.enum(['direct', 'password']),
     employeeId: string.max(32),
     researchTopic: string.max(100),
     reasoning: z.enum(['default', 'none', 'low', 'medium', 'high']),
@@ -31,6 +33,8 @@ const options = z
   })
   .strict();
 export class Settings {
+  #book = null;
+  #closing = new AbortController();
   constructor(store, { vault, env = process.env } = {}) {
     this.store = store;
     this.vault = vault;
@@ -53,6 +57,7 @@ export class Settings {
         .map((s) => s.trim())
         .filter(Boolean),
       meibookUrl: env.MEIAGENT_MEIBOOK_URL ? endpoint(env.MEIAGENT_MEIBOOK_URL) : '',
+      meibookAuth: 'direct',
       employeeId: '',
       researchTopic: 'all',
       reasoning: 'default',
@@ -106,7 +111,49 @@ export class Settings {
       encryptedStorage: Boolean(this.vault),
       authRequired: Boolean(this.gateway),
       account: this.account,
+      meibookAccount: this.#book?.email ?? null,
     };
+  }
+  async save(changes) {
+    if (!changes?.meibookLogin) return this.update(changes);
+    const { meibookLogin, ...rest } = changes;
+    const { meibookUrl, meibookAuth } = { ...this.current, ...rest };
+    requireThat(!this.#book && meibookAuth === 'password', 'Select Meibook password sign-in');
+    const account = await signInMeibook(meibookUrl, meibookLogin, this.#closing.signal);
+    try {
+      this.#closing.signal.throwIfAborted();
+      this.update({ ...rest, employeeId: '' });
+      this.#book = account;
+      return this.view();
+    } catch (error) {
+      await account.logout();
+      throw error;
+    }
+  }
+  bookIdentity() {
+    return this.#book ? [this.#book.email, this.#book.employeeId] : null;
+  }
+  async bookAccess(signal) {
+    const { meibookUrl, employeeId, meibookAuth } = this.current;
+    if (meibookAuth === 'direct') return { employeeId };
+    const account = this.#book;
+    requireThat(account, 'Sign in to Meibook in Settings', 401);
+    try {
+      const headers = await account.authorize(meibookUrl, signal);
+      return { employeeId: account.employeeId, headers };
+    } catch (error) {
+      if (error.status === 401 && this.#book === account) this.#book = null;
+      throw error;
+    }
+  }
+  async bookLogout() {
+    const account = this.#book;
+    this.#book = null;
+    return account ? account.logout() : { ok: true };
+  }
+  async close() {
+    this.#closing.abort();
+    await this.bookLogout();
   }
   update(changes) {
     requireThat(changes && typeof changes === 'object' && !Array.isArray(changes), 'Invalid settings');
@@ -121,6 +168,13 @@ export class Settings {
       );
     for (const key of ['baseUrl', 'meibookUrl', 'feedbackUrl'])
       if (next[key]) next[key] = endpoint(next[key]);
+    if (this.#book)
+      requireThat(
+        next.meibookUrl === this.current.meibookUrl && next.meibookAuth === 'password',
+        'Sign out of Meibook before changing this connection',
+        409,
+      );
+    if (next.meibookAuth === 'password') next.employeeId = '';
     next.models = [...new Set(next.models)];
     if (apiKey !== undefined) string.max(8000).parse(apiKey);
     const changedHost = next.baseUrl !== this.current.baseUrl;
@@ -202,6 +256,7 @@ export class Settings {
   async logout() {
     const token = this.secret;
     this.clearLogin();
+    await this.bookLogout();
     if (this.gateway && token) {
       try {
         await getJSON(this.gateway + '/auth/logout', { token, body: {}, timeout: 5000 });

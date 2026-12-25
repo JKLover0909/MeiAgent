@@ -177,6 +177,7 @@ export async function startServer({
       const closed = new Promise((resolve) => server.close(resolve));
       server.closeAllConnections();
       await runs.close();
+      await settings.close();
       await closed;
       db.close();
     },

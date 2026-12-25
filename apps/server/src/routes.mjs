@@ -17,7 +17,7 @@ import { listModels } from '../../../packages/engine/model.mjs';
 import { catalog, saveSkill, deleteSkill } from '../../../packages/skills/catalog.mjs';
 import { registerServer, discover } from '../../../packages/integrations/mcp.mjs';
 import { request } from '../../../packages/protocol/http.mjs';
-import { bookModes } from '../../../packages/integrations/meibook.mjs';
+import { bookModes, researchTopics } from '../../../packages/integrations/meibook.mjs';
 
 const word = z.string().trim().min(1).max(100);
 const uuid = z.uuid();
@@ -135,11 +135,28 @@ export function createRoutes({ settings, db, runs, native, commands, initial, up
     }
     return { name: args.path, bytes: space.read(args.path) };
   }
+  let changingAccount = false;
+  async function changeAccount(operation) {
+    requireThat(!changingAccount, 'Wait for sign-in to finish', 409);
+    requireThat(!runs.active.length, 'Wait for active work to finish before changing settings', 409);
+    changingAccount = true;
+    try {
+      return await operation();
+    } finally {
+      changingAccount = false;
+    }
+  }
   const operations = {
     bootstrap: () => unlocked(),
-    preferences: ({ changes }) => {
-      requireThat(!runs.active.length, 'Wait for active work to finish before changing settings', 409);
-      return settings.update(changes);
+    preferences: ({ changes }) => changeAccount(() => settings.save(changes)),
+    bookLogout: () => changeAccount(() => settings.bookLogout()),
+    bookTopics: async ({ url }) => {
+      requireThat(
+        url && url === settings.current.meibookUrl,
+        'Save the Meibook URL before listing topics',
+      );
+      const { headers } = await settings.bookAccess();
+      return researchTopics(url, headers);
     },
     models: (args) => listModels(settings.trial(args)),
     project: ({ id }) => {
@@ -198,7 +215,10 @@ export function createRoutes({ settings, db, runs, native, commands, initial, up
     },
     search: ({ workspace: id, query }) =>
       db.search(workspace(id), z.string().trim().max(300).parse(query)),
-    run: (args) => runs.send(args),
+    run: (args) => {
+      requireThat(!changingAccount, 'Wait for sign-in to finish', 409);
+      return runs.send(args);
+    },
     stop: ({ thread }) => runs.stop(uuid.parse(thread)),
     dequeue: ({ thread, id }) => runs.dequeue(uuid.parse(thread), uuid.parse(id)),
     decide: (args) => runs.reply(args),
@@ -310,8 +330,9 @@ export function createRoutes({ settings, db, runs, native, commands, initial, up
     checkUpdate: () => updates.check(),
     downloadUpdate: () => updates.download(),
     logout: async () => {
+      requireThat(!changingAccount, 'Wait for sign-in to finish', 409);
       await runs.stopAll();
-      return settings.logout();
+      return changeAccount(() => settings.logout());
     },
   };
   return {

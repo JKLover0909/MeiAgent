@@ -20,9 +20,56 @@ function inferred(event) {
   );
 }
 
+function conversation(history, mode) {
+  const context = [];
+  const model = 'book:' + mode;
+  for (let i = history.length - 1; i > 0 && context.length < 16; i -= 2) {
+    const prompt = history[i - 1];
+    const answer = history[i];
+    if (
+      prompt.role !== 'user' ||
+      answer.role !== 'assistant' ||
+      prompt.meta?.model !== model ||
+      answer.meta?.model !== model ||
+      answer.meta.status !== 'done'
+    )
+      continue;
+    // Earlier CCTV responses did not record whether the answer was local telemetry.
+    if (!(answer.meta.includeInContext ?? mode !== 'cctvai')) continue;
+    context.unshift(
+      { role: 'user', content: prompt.content.slice(0, 4000) },
+      { role: 'assistant', content: answer.content.slice(0, 4000) },
+    );
+  }
+  return context;
+}
+
+export async function researchTopics(url, headers) {
+  const result = await getJSON(endpoint(url) + '/research/topics', { headers, timeout: 15000 });
+  requireThat(Array.isArray(result.topics), 'Invalid Meibook topic list', 502);
+  const list = result.topics
+    .filter(
+      (item) =>
+        item?.ready &&
+        typeof item.id === 'string' &&
+        item.id &&
+        item.id.length <= 100 &&
+        item.id !== 'all',
+    )
+    .slice(0, 500)
+    .map((item) => ({
+      id: item.id,
+      vi: String(item.label_vi || item.id).slice(0, 180),
+      ja: String(item.label_ja || item.id).slice(0, 180),
+    }));
+  if (result.allow_all && list.length) list.unshift({ id: 'all' });
+  return list;
+}
+
 export async function askMeibook({
   url,
   employeeId,
+  headers,
   mode,
   text,
   history,
@@ -39,10 +86,8 @@ export async function askMeibook({
   requireThat(text.length <= 4000, 'Meibook accepts up to 4000 characters');
   const employee = employeeId || '000000';
   const common = { question: text, employee_id: employee, ui_language: language === 'ja' ? 'ja' : 'vi' };
-  const context = history
-    .filter((m) => m.meta?.model === 'book:' + mode && (!m.meta.status || m.meta.status === 'done'))
-    .slice(-16)
-    .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
+  const context = conversation(history, mode);
+  let includeInContext = mode !== 'cctvai';
   const uploaded = [];
   let warned = false;
   try {
@@ -55,6 +100,7 @@ export async function askMeibook({
         data.set('employee_id', employee);
         const response = await fetch(base + '/chat/attachments', {
           method: 'POST',
+          headers,
           body: data,
           redirect: 'error',
           signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
@@ -79,7 +125,7 @@ export async function askMeibook({
     } else {
       requireThat(!files.length, 'Choose Meibook Chat or Work to send attachments');
       if (!session) {
-        const created = await getJSON(base + '/sessions', { body: {}, signal });
+        const created = await getJSON(base + '/sessions', { body: {}, headers, signal });
         session = created.session_id;
         requireThat(typeof session === 'string' && session, 'Unable to start Meibook session');
         saveSession(session);
@@ -92,6 +138,7 @@ export async function askMeibook({
     }
     const response = await request(base + route, {
       body,
+      headers,
       accept: 'text/event-stream',
       timeout: 240000,
       signal,
@@ -105,6 +152,8 @@ export async function askMeibook({
         break;
       }
       if (value?.type === 'error') throw new AppError('Meibook could not process the question', 502);
+      if (value?.type === 'meta' && value.model)
+        includeInContext = value.model !== 'hardware-deterministic';
       if (value?.type === 'token' && typeof value.content === 'string') {
         received ||= !!value.content.trim();
         emit({ type: 'text', text: value.content });
@@ -147,6 +196,7 @@ export async function askMeibook({
     }
     requireThat(complete, 'Meibook stream interrupted', 502, 'incomplete');
     requireThat(received, 'Meibook returned no answer', 502, 'empty');
+    return { includeInContext };
   } finally {
     for (const id of uploaded) {
       const target = new URL(base + '/chat/attachments/' + encodeURIComponent(id));
@@ -154,6 +204,7 @@ export async function askMeibook({
       try {
         const deleted = await fetch(target, {
           method: 'DELETE',
+          headers,
           redirect: 'error',
           signal: AbortSignal.timeout(4000),
         });

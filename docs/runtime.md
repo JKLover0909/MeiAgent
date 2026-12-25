@@ -21,7 +21,7 @@ The local service uses a random session secret. The UI reads it from the launch 
 
 Each message has a request ID. A conversation snapshot contains the active reply, pending decision, queue and stream cursor. Reconnecting clients fetch a new snapshot. On restart, interrupted answers remain visible and active writes require a new request.
 
-Follow-ups can reference earlier attachments by their conversation-specific paths. The model sees references to previous files and can request the required ranges through tools. Completed message pairs are scoped to their original endpoint. Meibook context also depends on the selected mode, topic and identity. Local commands stay in local history. Older messages without connection metadata remain visible in the transcript.
+Follow-ups can reference earlier attachments by their conversation-specific paths. The model sees references to previous files and can request the required ranges through tools. Completed message pairs are scoped to their original endpoint. Meibook context also depends on the selected mode, topic and identity. The local transcript retains deterministic hardware reports while follow-ups omit both the telemetry request and the response. Local commands stay in local history. Older messages without connection metadata remain visible in the transcript.
 
 ## Scope and recovery
 

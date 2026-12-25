@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { api, gateway } from '../test/helpers/http.mjs';
+import { bookService } from '../test/helpers/meibook.mjs';
 import { demoRelease } from '../test/helpers/release.mjs';
 import { readOffice } from '../packages/documents/office.mjs';
 import { readWorkbook } from '../packages/workbook/sheets.mjs';
@@ -220,6 +221,32 @@ test('Real model settings form, streaming, queue removal, skill selection and st
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await page.locator('.answer').getByText('Đã dừng', { exact: true }).waitFor();
+});
+
+test('Sign in to Meibook, send a question, sign out and clear the account indicator', async (t) => {
+  const remote = await bookService(t);
+  const { page, dialog, click, modal, send, done } = await ui(t);
+  await click('kết nối mô hình AI');
+  await dialog.getByLabel('Địa chỉ API Meibook').fill(remote.base);
+  await dialog.getByLabel('Cách truy cập Meibook').selectOption('password');
+  await dialog.getByLabel('Email Meibook').fill('user@example.org');
+  await dialog.getByLabel('Mật khẩu Meibook').fill(remote.password);
+  await modal('Lưu và đăng nhập');
+  await dialog.waitFor({ state: 'hidden' });
+  await page.locator('.models .menu-trigger').click();
+  await page.getByText('Meibook · QA', { exact: true }).click();
+  await send('Review sample');
+  await done();
+  await page.getByText('Demo result').waitFor();
+  await click('Cài đặt');
+  await modal('Mô hình');
+  await dialog.getByText('user@example.org').waitFor();
+  await modal('Lấy chủ đề');
+  await dialog.getByRole('combobox', { name: 'Chủ đề tài liệu' }).selectOption('demo');
+  await modal('Đăng xuất Meibook');
+  await dialog.getByLabel('Mật khẩu Meibook').waitFor();
+  assert.equal(await dialog.getByLabel('Mật khẩu Meibook').inputValue(), '');
+  assert.equal(remote.active(), false);
 });
 
 test('Comparing tables links back to the source row and exports all keys after approval', async (t) => {

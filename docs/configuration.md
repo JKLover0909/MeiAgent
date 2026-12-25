@@ -23,7 +23,9 @@ Use the OS environment or a secret manager. Keys and sign-in codes belong outsid
 
 The model client calls `GET /models` and `POST /chat/completions` relative to the configured base URL. Responses may be JSON or server-sent events. Tool calls use the OpenAI function format. Model IDs `local` and `book:*` are reserved.
 
-The Meibook adapter supports Chat, Work and query modes. It sends file attachments only for Chat and Work. The server decides which operations the current identity can use. The default identity is the guest profile. A deployment enforcing a password session needs its own authenticated connection. The service may enforce additional file and rate limits.
+The Meibook adapter supports Chat, Work and query modes. It sends file attachments only for Chat and Work. The server decides which operations the current identity can use. The default identity is the guest profile. The service may enforce additional file and rate limits.
+
+For a password-enabled deployment, open **Settings → Models → Meibook** and enter the HTTPS service URL. Select email sign-in, enter your account details and choose **Save and sign in**. The service must accept its own origin for password calls. Complete activation or a required first password change in Meibook itself. The local service keeps the session in memory and checks its identity before each new turn. Sign in again after restarting the application or when the session expires. Sign out of Meibook before switching servers. Use separate profiles when sharing a machine because local transcripts are retained.
 
 When the managed email gateway is configured, it controls the model URL and list. Default model routing is the gateway URL plus `/v1`. The gateway accepts the following requests.
 

@@ -6,10 +6,10 @@ export function isLocalTask({ model, text }) {
 }
 
 // Keep previous prompts and attachment handles bound to the connection that saw them.
-export function historyScope(input, settings) {
+export function historyScope(input, settings, bookIdentity) {
   if (isLocalTask(input)) return 'local';
   const source = input.model.startsWith('book:')
-    ? [input.model, settings.meibookUrl, settings.employeeId, settings.researchTopic]
+    ? [input.model, settings.meibookUrl, bookIdentity ?? settings.employeeId, settings.researchTopic]
     : ['model', settings.baseUrl];
   return createHash('sha256').update(JSON.stringify(source)).digest('hex');
 }
