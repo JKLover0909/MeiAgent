@@ -33,6 +33,7 @@ export function useDraft() {
   });
   const [pending, setPending] = useState(false);
   const active = useRef(false);
+  const retry = useRef<{ draft: Draft; id: string } | null>(null);
   const current = useRef(draft);
   const dirty = useRef(false);
   const timer = useRef(0);
@@ -85,7 +86,8 @@ export function useDraft() {
     };
   }, []);
   useEffect(() => {
-    if (!connections.includes(draft.model)) update({ model: connections[0] });
+    if (!connections.includes(draft.model))
+      update({ model: draft.text || draft.attachments.length ? 'local' : connections[0] });
   }, [settings.models, settings.meibookUrl, settings.baseUrl, draft.model]);
 
   async function attach(files: File[]) {
@@ -123,6 +125,25 @@ export function useDraft() {
       error(err);
     }
   }
+  async function restore(id: string) {
+    if (active.current || current.current.text || current.current.attachments.length) return;
+    active.current = true;
+    setPending(true);
+    try {
+      await flush();
+      const saved = await call<Draft>('restoreDraft', { thread: thread.id, id });
+      if (!mounted.current) return;
+      const model = connections.includes(saved.model) ? saved.model : 'local';
+      update({ ...saved, model, skillId: saved.skillId });
+      await flush();
+      await refresh();
+    } catch (err) {
+      error(err);
+    } finally {
+      setPending(false);
+      active.current = false;
+    }
+  }
   async function submit(interrupt = false) {
     if (active.current) return;
     const input = current.current;
@@ -131,8 +152,9 @@ export function useDraft() {
     active.current = true;
     try {
       await flush();
+      if (retry.current?.draft !== input) retry.current = { draft: input, id: crypto.randomUUID() };
       await send({
-        id: crypto.randomUUID(),
+        id: retry.current.id,
         thread: thread.id,
         model: input.model,
         mode: input.mode,
@@ -141,6 +163,7 @@ export function useDraft() {
         skillId: input.skillId,
         attachments: input.attachments.map((file) => file.id),
       });
+      retry.current = null;
       if (input === current.current) {
         current.current = { model: input.model, mode: input.mode, text: '', attachments: [] };
         render(current.current);
@@ -153,5 +176,5 @@ export function useDraft() {
       active.current = false;
     }
   }
-  return { draft, models, connections, skill, update, flush, attach, detach, submit, pending };
+  return { draft, models, connections, skill, update, flush, attach, detach, submit, restore, pending };
 }

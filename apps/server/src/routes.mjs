@@ -175,11 +175,11 @@ export function createRoutes({ settings, db, runs, native, commands, initial, up
       return registerWorkspace(db, selected);
     },
     addProject: ({ name }) => createWorkspace(db, word.parse(name)),
+    renameProject: ({ id, name }) => db.renameWorkspace(workspace(id), word.parse(name)),
     removeProject: ({ id }) => {
       requireThat(id !== initial, 'The default project is required');
       for (const thread of db.threads().filter((t) => t.workspace === id)) active(thread.id);
       db.removeWorkspace(workspace(id));
-      for (const k of ['skills:', 'mcp:']) db.set(k + id, []);
       return { ok: true };
     },
     thread: ({ id }) => runs.snapshot(uuid.parse(id)),
@@ -221,6 +221,7 @@ export function createRoutes({ settings, db, runs, native, commands, initial, up
     },
     stop: ({ thread }) => runs.stop(uuid.parse(thread)),
     dequeue: ({ thread, id }) => runs.dequeue(uuid.parse(thread), uuid.parse(id)),
+    restoreDraft: ({ thread, id }) => runs.restoreDraft(uuid.parse(thread), uuid.parse(id)),
     decide: (args) => runs.reply(args),
     revoke: ({ thread }) => {
       runs.revoke(uuid.parse(thread));
@@ -234,7 +235,8 @@ export function createRoutes({ settings, db, runs, native, commands, initial, up
     detach: ({ thread, id }) => {
       active(thread);
       requireThat(
-        !db.messages(thread).some((m) => m.meta.attachments?.some((a) => a.id === id)),
+        !db.queue(thread).some((item) => item.attachments.includes(id)) &&
+          !db.messages(thread).some((m) => m.meta.attachments?.some((a) => a.id === id)),
         'Attachment is used in the conversation',
       );
       db.detach(uuid.parse(thread), uuid.parse(id));

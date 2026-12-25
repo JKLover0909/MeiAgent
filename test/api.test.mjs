@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { api, gateway } from './helpers/http.mjs';
 import { readOffice } from '../packages/documents/office.mjs';
 
@@ -29,6 +30,63 @@ test('loopback API requires a session, checks origin and isolates attachments by
     call('saveText', { workspace, path: '../notes.txt', content: 'x' }),
     /invalid path/,
   );
+});
+
+test('Restart keeps follow-ups for review with attachments and deduplicates submitted requests', async (t) => {
+  const remote = await gateway(t, ({ res }) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'Preparing' } }] }) + '\n\n');
+  });
+  const { call, restart, until, folder } = await api(t, {
+    MEIAGENT_BASE_URL: remote.base,
+    MEIAGENT_MODELS: 'demo',
+  });
+  const { initial: workspace } = await call('bootstrap');
+  const { id: thread } = await call('newThread', { workspace });
+  const start = { thread, model: 'demo', id: randomUUID(), text: 'Start' };
+  await call('run', start);
+  await until(thread, (s) => s.messages.at(-1)?.content === 'Preparing');
+  const attachment = await call('attach', {
+    thread,
+    name: 'report.txt',
+    base64: Buffer.from('demo').toString('base64'),
+  });
+  const queued = {
+    thread,
+    id: randomUUID(),
+    text: '/write later.txt\nReview first',
+    model: 'local',
+    mode: 'auto',
+    attachments: [attachment.id],
+  };
+  await call('run', queued);
+  assert.equal((await call('run', queued)).repeated, true);
+  assert.equal((await call('thread', { id: thread })).queue.length, 1);
+  await restart();
+  assert.equal((await call('run', start)).repeated, true);
+  assert.equal((await call('run', queued)).repeated, true);
+  const state = await call('thread', { id: thread });
+  assert.equal(state.running, false);
+  assert.equal(state.queue[0].review, true);
+  assert.equal(state.messages.length, 2);
+  await assert.rejects(call('detach', { thread, id: attachment.id }), /used/);
+  await call('run', { thread, model: 'local', text: '/list' });
+  const idle = await until(thread, (s) => !s.running);
+  assert.equal(idle.queue.length, 1);
+  assert.equal(existsSync(join(folder, 'later.txt')), false);
+  await call('editThread', { id: thread, changes: { draft: 'Still editing' } });
+  await assert.rejects(call('restoreDraft', { thread, id: queued.id }), /current draft/);
+  await call('editThread', { id: thread, changes: { draft: '' } });
+  const draft = await call('restoreDraft', { thread, id: queued.id });
+  assert.equal(draft.mode, 'ask');
+  assert.equal(draft.attachments[0].id, attachment.id);
+  assert.equal(draft.text, queued.text);
+  await restart();
+  const final = await call('thread', { id: thread });
+  assert.deepEqual(final.queue, []);
+  assert.equal(final.thread.draft, queued.text);
+  assert.equal(final.draftFiles[0].id, attachment.id);
+  assert.equal(existsSync(join(folder, 'later.txt')), false);
 });
 
 test('offline approvals, queue, alternate copy and cancellation through the normal endpoints', async (t) => {

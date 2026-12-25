@@ -27,7 +27,8 @@ export async function gateway(t, handler) {
 export async function api(t, env = {}) {
   const root = mkdtempSync(join(tmpdir(), 'meiagent-api-'));
   const folder = join(root, 'files');
-  const app = await startServer({ profile: join(root, 'data'), folder, env });
+  const options = { profile: join(root, 'data'), folder, env };
+  let app = await startServer(options);
   t.after(async () => {
     await app.close();
     rmSync(root, { recursive: true, force: true });
@@ -54,5 +55,20 @@ export async function api(t, env = {}) {
     }
     throw Error('Timed out waiting for the conversation');
   }
-  return { call, until, folder, origin: app.origin, headers };
+  async function restart() {
+    await app.close();
+    app = await startServer(options);
+    headers.Authorization = 'Bearer ' + app.launchUrl.split('#session=')[1];
+    return app.launchUrl;
+  }
+  return {
+    call,
+    until,
+    folder,
+    get origin() {
+      return app.origin;
+    },
+    headers,
+    restart,
+  };
 }

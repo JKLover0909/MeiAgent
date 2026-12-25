@@ -4,6 +4,7 @@ import {
   Folder,
   FolderOpen,
   MessageCircle,
+  Pencil,
   Search as SearchIcon,
   Trash2,
 } from 'lucide-react';
@@ -124,7 +125,7 @@ export function Search({ archived }: { archived: boolean }) {
 
 export function Projects() {
   const { project, summary, show, confirm, error, refresh, navigate, switchProject, editor } = useDesk();
-  const { projects, remove, t } = useLocale();
+  const { projects, remove, rename, t } = useLocale();
   function removeProject(item: Workspace) {
     confirm({
       title: t('Gỡ thư mục làm việc?', 'Remove workspace?', 'ワークスペースを削除しますか？'),
@@ -162,6 +163,25 @@ export function Projects() {
                 <small className="path">{item.root}</small>
               </span>
             </button>
+            <ToolButton
+              label={rename + ' · ' + item.name}
+              onClick={() =>
+                confirm({
+                  title: t(
+                    'Tên hiển thị của thư mục',
+                    'Workspace display name',
+                    'ワークスペースの表示名',
+                  ),
+                  initial: item.name,
+                  submit: async (name) => {
+                    await call('renameProject', { id: item.id, name });
+                    await refresh();
+                  },
+                })
+              }
+            >
+              <Pencil />
+            </ToolButton>
             {summary.canReveal && (
               <ToolButton
                 label={t('Hiện trên đĩa', 'Show in folder', 'フォルダーを表示')}

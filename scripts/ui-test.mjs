@@ -175,6 +175,14 @@ test('Search, rename, archive, project selection and settings in a narrow window
   await dialog.locator('input').fill('Example');
   await modal('Lưu');
   await page.locator('.space-menu').getByText('Example', { exact: true }).waitFor();
+  await click('Thư mục làm việc');
+  await click('Quản lý thư mục');
+  await modal('Đổi tên · Example');
+  await dialog.locator('input').fill('Design studio');
+  await modal('Lưu');
+  await button(dialog, 'Đổi tên · Design studio').waitFor();
+  await escape();
+  await page.locator('.space-menu').getByText('Design studio', { exact: true }).waitFor();
   await click('Mở thanh bên');
   assert.equal(await page.locator('.chat-entry').count(), 0);
   await click('Cài đặt');
@@ -222,6 +230,32 @@ test('Real model settings form, streaming, queue removal, skill selection and st
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await page.locator('.answer').getByText('Đã dừng', { exact: true }).waitFor();
+});
+
+test('Review and restore a queued follow-up after a service restart', async (t) => {
+  const remote = await gateway(t, ({ res }) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'Reviewing' } }] }) + '\n\n');
+  });
+  const { page, send, click, input, restart } = await ui(t, {
+    MEIAGENT_BASE_URL: remote.base,
+    MEIAGENT_MODELS: 'demo',
+  });
+  await send('Review notes');
+  await page.getByText('Reviewing').waitFor();
+  await send('Check the totals');
+  await page.locator('.queued').getByText('Check the totals').waitFor();
+  const url = await restart();
+  await page.goto(url);
+  await click('Đưa vào nháp');
+  await page.waitForFunction(
+    () => document.querySelector('.composer textarea')?.value === 'Check the totals',
+  );
+  assert.equal(await input.inputValue(), 'Check the totals');
+  assert.equal(remote.seen.length, 1);
+  await page.reload();
+  await input.waitFor();
+  assert.equal(await input.inputValue(), 'Check the totals');
 });
 
 test('The managed login screen connects to the gateway and starts a streamed task', async (t) => {

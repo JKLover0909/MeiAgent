@@ -24,6 +24,12 @@ const schema = `
     role TEXT NOT NULL, content TEXT NOT NULL, meta TEXT NOT NULL, created INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_message_thread ON messages(thread,created);
+  CREATE INDEX IF NOT EXISTS idx_message_request ON messages(json_extract(meta,'$.request')) WHERE role='user';
+  CREATE TABLE IF NOT EXISTS outbox (
+    id TEXT PRIMARY KEY, thread TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    payload TEXT NOT NULL, review INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_outbox_thread ON outbox(thread);
   CREATE TABLE IF NOT EXISTS attachments (
     id TEXT PRIMARY KEY, thread TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
     name TEXT NOT NULL, bytes BLOB NOT NULL, created INTEGER NOT NULL
@@ -59,6 +65,7 @@ export class Store {
     this.db.exec(
       "UPDATE messages SET meta=json_set(meta, '$.status', 'interrupted') WHERE json_extract(meta, '$.status')='working'",
     );
+    this.pauseQueue();
   }
   close() {
     this.db.close();
@@ -96,18 +103,27 @@ export class Store {
       .run(randomUUID(), root, name, Date.now());
     return this.db.prepare('SELECT * FROM workspaces WHERE root=?').get(root);
   }
+  renameWorkspace(id, name) {
+    this.db.prepare('UPDATE workspaces SET name=? WHERE id=?').run(name, id);
+    return this.workspace(id);
+  }
   removeWorkspace(id) {
     requireThat(this.workspaces().length > 1, 'Keep at least one workspace');
-    for (const thread of this.threads().filter((t) => t.workspace === id))
-      this.clearThreadSettings(thread.id);
-    this.db.prepare('DELETE FROM workspaces WHERE id=?').run(id);
-    this.db.prepare('DELETE FROM settings WHERE name=?').run('access:' + id);
+    this.transaction(() => {
+      for (const thread of this.threads().filter((t) => t.workspace === id))
+        this.clearThreadSettings(thread.id);
+      this.db.prepare('DELETE FROM workspaces WHERE id=?').run(id);
+      this.db
+        .prepare('DELETE FROM settings WHERE name IN (?,?,?)')
+        .run('access:' + id, 'skills:' + id, 'mcp:' + id);
+    });
   }
   threads() {
     return this.db
       .prepare(
         `SELECT id, workspace, title, pinned, archived, created, updated,
-      CASE WHEN draft<>'' OR json_array_length(composer,'$.attachments')>0 THEN 1 ELSE 0 END AS hasDraft
+      CASE WHEN draft<>'' OR json_array_length(composer,'$.attachments')>0
+        OR EXISTS(SELECT 1 FROM outbox WHERE thread=threads.id) THEN 1 ELSE 0 END AS hasDraft
       FROM threads ORDER BY pinned DESC, updated DESC, rowid DESC`,
       )
       .all();
@@ -144,13 +160,74 @@ export class Store {
     return this.thread(id);
   }
   deleteThread(id) {
-    this.db.prepare('DELETE FROM threads WHERE id=?').run(id);
-    this.clearThreadSettings(id);
+    this.transaction(() => {
+      this.db.prepare('DELETE FROM threads WHERE id=?').run(id);
+      this.clearThreadSettings(id);
+    });
   }
   clearThreadSettings(id) {
     this.db
       .prepare('DELETE FROM settings WHERE name=? OR name LIKE ?')
       .run('thread:' + id, 'book:' + id + ':%');
+  }
+  hasRequest(id) {
+    return !!(
+      this.db.prepare('SELECT 1 FROM outbox WHERE id=?').get(id) ||
+      this.db
+        .prepare("SELECT 1 FROM messages WHERE role='user' AND json_extract(meta,'$.request')=?")
+        .get(id)
+    );
+  }
+  enqueue(payload) {
+    this.transaction(() => {
+      this.db
+        .prepare('INSERT INTO outbox (id,thread,payload) VALUES (?,?,?)')
+        .run(payload.id, payload.thread, JSON.stringify(payload));
+      this.updateThread(payload.thread, {
+        draft: '',
+        composer: { mode: payload.mode, model: payload.model, attachments: [] },
+      });
+    });
+  }
+  queue(thread) {
+    // Interruptions prepend, regular follow-ups append. A paused entry can only
+    // be restored to the editor by the user, never by the execution loop.
+    return this.db
+      .prepare(
+        `SELECT payload,review FROM outbox WHERE thread=?
+      ORDER BY review, CASE WHEN json_extract(payload,'$.interrupt') THEN -rowid ELSE rowid END`,
+      )
+      .all(thread)
+      .map((row) => ({ ...JSON.parse(row.payload), review: Boolean(row.review) }));
+  }
+  dequeue(thread, id) {
+    const result = this.db.prepare('DELETE FROM outbox WHERE id=? AND thread=?').run(id, thread);
+    requireThat(result.changes, 'Queued message not found', 404);
+  }
+  clearQueue(thread) {
+    this.db.prepare('DELETE FROM outbox WHERE thread=? AND review=0').run(thread);
+  }
+  pauseQueue(thread) {
+    if (thread) this.db.prepare('UPDATE outbox SET review=1 WHERE thread=?').run(thread);
+    else this.db.prepare('UPDATE outbox SET review=1 WHERE review=0').run();
+  }
+  restoreDraft(thread, id) {
+    return this.transaction(() => {
+      const current = this.thread(thread);
+      requireThat(
+        !current.archived && !current.draft && !current.composer?.attachments?.length,
+        'Clear the current draft before restoring another one',
+        409,
+      );
+      const item = this.queue(thread).find((entry) => entry.id === id && entry.review);
+      requireThat(item, 'Pending draft not found', 404);
+      const { text, model, attachments, skillId } = item;
+      const files = attachments.map((file) => this.attachmentInfo(thread, file));
+      const mode = item.mode === 'read' ? 'read' : 'ask';
+      this.updateThread(thread, { draft: text, composer: { model, mode, attachments, skillId } });
+      this.dequeue(thread, id);
+      return { text, model, mode, skillId, attachments: files };
+    });
   }
   addMessage(thread, role, content, meta = {}) {
     const id = randomUUID(),

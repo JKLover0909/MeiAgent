@@ -240,6 +240,10 @@
   height: 24px;
   min-width: 25px;
 }
+.queued .link {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .archived {
   padding: 16px;
   justify-content: center;

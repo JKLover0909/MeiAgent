@@ -95,7 +95,10 @@ export function useSession(initial: Summary, lock: () => void, alert: (message: 
   }
 
   useEffect(() => {
-    const previous = initial.threads.find((item) => item.id === sessionStorage.getItem('meiagent:last'));
+    const lastId = sessionStorage.getItem('meiagent:last');
+    const previous =
+      initial.threads.find((item) => item.id === lastId) ??
+      initial.threads.find((item) => item.hasDraft && !item.archived);
     void navigate(previous?.workspace || initial.initial, previous?.id);
     if (initial.canUpdate && initial.settings.autoUpdates) {
       void call<{ version: string; available: boolean }>('checkUpdate')

@@ -168,6 +168,7 @@ export async function startServer({
     async close() {
       clearInterval(periodic);
       for (const client of clients) client.end();
+      clients.clear();
       const closed = new Promise((resolve) => server.close(resolve));
       server.closeAllConnections();
       await runs.close();

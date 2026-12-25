@@ -177,7 +177,7 @@ function Controls({
 export function Composer({ ref, empty }: { ref: Ref<Editor>; empty: boolean }) {
   const { chat, show, preview, stop, error, toast } = useDesk();
   const { t, lang, remove, local } = useLocale();
-  const { draft, models, connections, skill, update, flush, attach, detach, submit, pending } =
+  const { draft, models, connections, skill, update, flush, attach, detach, submit, restore, pending } =
     useDraft();
   const field = useRef<HTMLTextAreaElement>(null);
   const caret = useRef<string | null>(null);
@@ -265,12 +265,26 @@ export function Composer({ ref, empty }: { ref: Ref<Editor>; empty: boolean }) {
       {empty && <Greeting />}
       {chat.queue.length > 0 && (
         <div className="queued">
-          <small>
-            {t('Đang đợi', 'Queued', '待機中')} · {chat.queue.length}
-          </small>
-          {chat.queue.map((item) => (
+          {chat.queue.map((item, index) => (
             <div className="spread" key={item.id}>
-              <span className="truncate">{item.text}</span>
+              <span className="truncate" title={item.text}>
+                {index === 0 || !!item.review !== !!chat.queue[index - 1].review ? (
+                  <small>
+                    {item.review ? t('Chưa gửi', 'Unsent', '未送信') : t('Đang đợi', 'Queued', '待機中')}{' '}
+                    ·{' '}
+                  </small>
+                ) : null}
+                {item.text}
+              </span>
+              {item.review && (
+                <button
+                  className="link end"
+                  disabled={pending || running || !!text || !!draft.attachments.length}
+                  onClick={() => void restore(item.id).then(focus)}
+                >
+                  {t('Đưa vào nháp', 'Restore draft', '下書きに戻す')}
+                </button>
+              )}
               <ToolButton
                 label={remove}
                 onClick={() => call('dequeue', { thread: chat.thread.id, id: item.id }).catch(error)}

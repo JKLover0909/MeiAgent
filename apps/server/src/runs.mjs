@@ -58,8 +58,6 @@ function record(message, event) {
 
 export class Runs {
   #jobs = new Map();
-  #queues = new Map();
-  #seen = new Map();
   #approvals = new Approvals();
   #closing = false;
   #cursor = 0;
@@ -93,7 +91,7 @@ export class Runs {
       running: !!job,
       cursor: this.#cursor,
       approval: this.#approvals.pending(id),
-      queue: this.#queues.get(id) || [],
+      queue: this.db.queue(id),
       sequence: job?.sequence ?? 0,
     };
   }
@@ -108,44 +106,43 @@ export class Runs {
     const thread = this.db.thread(payload.thread);
     requireThat(!this.#closing && !thread.archived, 'This conversation is inactive', 409);
     payload.id ??= randomUUID();
-    if (this.#seen.has(payload.id)) return { id: payload.id, repeated: true };
+    if (this.db.hasRequest(payload.id)) return { id: payload.id, repeated: true };
     for (const id of payload.attachments) this.db.attachmentInfo(thread.id, id);
-    const queue = this.#queues.get(thread.id) || [];
-    requireThat(queue.length < 12, 'Please wait for earlier messages to finish');
-    this.db.updateThread(thread.id, {
-      draft: '',
-      composer: { mode: payload.mode, model: payload.model, attachments: [] },
-    });
-    this.#seen.set(payload.id, true);
-    if (this.#seen.size > 1000) this.#seen.delete(this.#seen.keys().next().value);
-    if (payload.interrupt) queue.unshift(payload);
-    else queue.push(payload);
-    this.#queues.set(thread.id, queue);
+    const waiting = this.db.queue(thread.id).filter((item) => !item.review);
+    requireThat(waiting.length < 12, 'Please wait for earlier messages to finish');
+    this.db.enqueue(payload);
     const current = this.#jobs.get(thread.id);
     if (current) {
       if (payload.interrupt) current.controller.abort();
       else this.#approvals.cancelPending(thread.id);
-      this.broadcast({ thread: thread.id, type: 'queue', queue });
+      this.#notifyQueue(thread.id);
     } else this.#advance(thread.id);
     return { id: payload.id, queued: !!current };
   }
-  dequeue(thread, id) {
-    const queue = this.#queues.get(thread) || [];
-    const index = queue.findIndex((entry) => entry.id === id);
-    requireThat(index >= 0, 'Queued message not found', 404);
-    queue.splice(index, 1);
+  #notifyQueue(thread) {
+    const queue = this.db.queue(thread);
     this.broadcast({ thread, type: 'queue', queue });
     return queue;
   }
+  dequeue(thread, id) {
+    this.db.dequeue(thread, id);
+    return this.#notifyQueue(thread);
+  }
+  restoreDraft(thread, id) {
+    requireThat(!this.working(thread), 'Stop this task first', 409);
+    const draft = this.db.restoreDraft(thread, id);
+    this.#notifyQueue(thread);
+    return draft;
+  }
   stop(id) {
-    this.#queues.delete(id);
-    this.broadcast({ thread: id, type: 'queue', queue: [] });
+    this.db.clearQueue(id);
+    this.#notifyQueue(id);
     this.#jobs.get(id)?.controller.abort();
     this.#approvals.revoke(id);
     return { ok: true };
   }
   async stopAll() {
-    this.#queues.clear();
+    this.db.pauseQueue();
     this.#approvals.clear();
     const jobs = [...this.#jobs.values()];
     for (const job of jobs) job.controller.abort();
@@ -157,16 +154,15 @@ export class Runs {
   }
 
   #advance(id) {
-    const queue = this.#queues.get(id);
-    if (this.#closing || !queue?.length) {
-      this.#queues.delete(id);
-      return;
-    }
-    const payload = queue.shift();
+    if (this.#closing) return;
+    const payload = this.db.queue(id).find((item) => !item.review);
+    if (!payload) return;
     const job = { controller: new AbortController(), sequence: 0 };
     this.#jobs.set(id, job);
     job.done = this.#work(job, payload)
       .catch((error) => {
+        this.db.pauseQueue(id);
+        this.#notifyQueue(id);
         this.broadcast({ thread: id, type: 'error', error: publicError(error) });
       })
       .finally(() => {
@@ -210,6 +206,7 @@ export class Runs {
       skill: payload.skillId,
     };
     const { user, answer } = this.db.transaction(() => {
+      this.db.dequeue(id, payload.id);
       this.db.updateThread(id, { title });
       const user = this.db.addMessage(id, 'user', payload.text, userMeta);
       const answer = this.db.addMessage(id, 'assistant', '', meta);
@@ -220,7 +217,7 @@ export class Runs {
       record(answer, event);
       this.broadcast({ ...event, thread: id, answerId: answer.id, seq: ++job.sequence });
     };
-    emit({ type: 'begin', user, answer, title, queue: this.#queues.get(id) || [] });
+    emit({ type: 'begin', user, answer, title, queue: this.db.queue(id) });
     const periodic = setInterval(() => this.db.updateMessage(answer.id, answer.content, meta), 2000);
     try {
       const ctx = {

@@ -142,7 +142,7 @@ export type Approval = {
   allowCopy: boolean;
   size?: number;
 };
-export type Queued = { id: string; text: string };
+export type Queued = { id: string; text: string; review?: boolean };
 export type Conversation = {
   thread: Thread & {
     todos: Task[];

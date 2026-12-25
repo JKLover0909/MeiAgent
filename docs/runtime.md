@@ -19,7 +19,7 @@ flowchart LR
 
 The local service uses a random session secret. The UI reads it from the launch URL fragment and clears the fragment. Routes check the local host, browser origin and session authorization. The Electron renderer runs with context isolation and web security. Native folder selection uses an OS dialog and a separate trust decision.
 
-Each message has a request ID. A conversation snapshot contains the active reply, pending decision, queue and stream cursor. Reconnecting clients fetch a new snapshot. On restart, interrupted answers remain visible and active writes require a new request.
+Each message has a request ID. A conversation snapshot contains the active reply, pending decision, queue and stream cursor. Reconnecting clients fetch a new snapshot. A local SQLite queue stores follow-ups until the service commits the user message and assistant placeholder together. Repeated request IDs match existing queued or recorded messages. On restart, interrupted answers remain visible and pending follow-ups appear as unsent items. **Restore draft** returns the prompt and its attachments to the editor for review. Automatic writes revert to **Ask first** for restored drafts.
 
 Follow-ups can reference earlier attachments by their conversation-specific paths. The model sees references to previous files and can request the required ranges through tools. Completed message pairs are scoped to their original endpoint. Meibook context also depends on the selected mode, topic and identity. The local transcript retains deterministic hardware reports while follow-ups omit both the telemetry request and the response. Local commands stay in local history. Older messages without connection metadata remain visible in the transcript.
 
