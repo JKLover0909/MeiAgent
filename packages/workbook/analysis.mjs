@@ -9,7 +9,7 @@ export function column(index) {
 function columnIndex(name) {
   return [...name].reduce((value, char) => value * 26 + char.charCodeAt(0) - 64, 0) - 1;
 }
-function number(input) {
+export function number(input) {
   if (typeof input === 'number' && Number.isFinite(input)) return input;
   if (typeof input !== 'string' || !/^[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?$/.test(input.trim()))
     return null;
@@ -148,47 +148,33 @@ export function previewSheet(sheet, offset = 0, limit = 40, maxColumns = 32) {
   return { name: sheet.name, rows, offset, total: sheet.rows.length, unresolved: missing };
 }
 
-function findColumn(headers, input) {
-  const key = String(input).trim().toLowerCase();
-  const matches = headers.flatMap((h, index) =>
-    String(h ?? '')
-      .trim()
-      .toLowerCase() === key
-      ? [index]
-      : [],
-  );
-  requireThat(matches.length < 2, 'Duplicate column names. Use a column letter.');
-  const index = matches[0] ?? (/^[a-z]{1,3}$/.test(key) ? columnIndex(key.toUpperCase()) : -1);
+export function findColumn(headers, input) {
+  const key = String(input).normalize('NFC').trim().toLowerCase();
+  requireThat(key, 'Choose a column name or @A address');
+  const explicit = /^@([a-z]{1,3})$/.exec(key);
+  const matches = explicit
+    ? []
+    : headers.flatMap((h, index) =>
+        String(h ?? '')
+          .normalize('NFC')
+          .trim()
+          .toLowerCase() === key
+          ? [index]
+          : [],
+      );
+  requireThat(matches.length < 2, 'Duplicate column names. Use @A, @B or another column address.');
+  const address = explicit?.[1] ?? key;
+  const index = matches[0] ?? (/^[a-z]{1,3}$/.test(address) ? columnIndex(address.toUpperCase()) : -1);
   requireThat(index >= 0 && index < headers.length, 'Column not found: ' + input);
   return index;
 }
 
-export function calculate(
-  sources,
-  { operation = 'sum', column: field, groupBy, filters = [], headerRow = 1 },
-) {
-  const groups = new Map(),
-    evidence = [];
-  requireThat(
-    ['sum', 'count', 'average', 'min', 'max', 'distinct'].includes(operation),
-    'Unknown operation',
-  );
-  for (const { path, sheet } of sources) {
-    const get = evaluateCells(sheet),
-      headers = sheet.rows[headerRow - 1] || [];
-    const target = field ? findColumn(headers, field) : undefined;
-    const grouping = groupBy ? findColumn(headers, groupBy) : undefined;
-    requireThat(operation === 'count' || target !== undefined, 'Choose a value column');
-    const conditions = filters.map((f) => ({ ...f, index: findColumn(headers, f.column) }));
-    const source = {
-      path,
-      sheet: sheet.name,
-      first: headerRow + 1,
-      last: sheet.rows.length,
-      matched: 0,
-      used: 0,
-      nonNumeric: 0,
-    };
+export function selectRows(sheet, { headerRow = 1, filters = [] } = {}) {
+  const get = evaluateCells(sheet);
+  const headers = sheet.rows[headerRow - 1] || [];
+  requireThat(headers.length > 0, 'Header row not found');
+  const conditions = filters.map((f) => ({ ...f, index: findColumn(headers, f.column) }));
+  function* indices() {
     for (let row = headerRow; row < sheet.rows.length; row++) {
       if (
         !sheet.formulaRows?.has(row) &&
@@ -208,7 +194,45 @@ export function calculate(
         if (a === null || b === null) return false;
         return { gt: a > b, ge: a >= b, lt: a < b, le: a <= b }[op] === true;
       });
-      if (!accepted) continue;
+      if (accepted) yield row;
+    }
+  }
+  return { get, headers, indices: indices() };
+}
+
+export function addAmount(stat, value) {
+  const delta = value - stat.correction;
+  const next = stat.sum + delta;
+  requireThat(Number.isFinite(next), 'Result is outside the supported range');
+  stat.correction = next - stat.sum - delta;
+  stat.sum = next;
+}
+
+export function calculate(
+  sources,
+  { operation = 'sum', column: field, groupBy, filters = [], headerRow = 1 },
+) {
+  const groups = new Map(),
+    evidence = [];
+  requireThat(
+    ['sum', 'count', 'average', 'min', 'max', 'distinct'].includes(operation),
+    'Unknown operation',
+  );
+  for (const { path, sheet } of sources) {
+    const { get, headers, indices } = selectRows(sheet, { headerRow, filters });
+    const target = field ? findColumn(headers, field) : undefined;
+    const grouping = groupBy ? findColumn(headers, groupBy) : undefined;
+    requireThat(operation === 'count' || target !== undefined, 'Choose a value column');
+    const source = {
+      path,
+      sheet: sheet.name,
+      first: headerRow + 1,
+      last: sheet.rows.length,
+      matched: 0,
+      used: 0,
+      nonNumeric: 0,
+    };
+    for (const row of indices) {
       source.matched++;
       const group = grouping === undefined ? 'Total' : String(get(grouping, row) ?? '');
       const value = target === undefined ? 1 : get(target, row);
@@ -232,10 +256,7 @@ export function calculate(
       };
       stat.count++;
       if (numeric != null) {
-        const delta = numeric - stat.correction;
-        const next = stat.sum + delta;
-        stat.correction = next - stat.sum - delta;
-        stat.sum = next;
+        addAmount(stat, numeric);
         stat.min = Math.min(stat.min, numeric);
         stat.max = Math.max(stat.max, numeric);
       }

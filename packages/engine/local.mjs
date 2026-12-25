@@ -73,6 +73,7 @@ function help(t) {
       '`/read path`',
       '`/search text`',
       '`/sum data.xlsx | Amount | Group`',
+      '`/compare plan.xlsx | actual.xlsx | SKU | Amount`',
       '`/write notes.md`',
       '`/word report.docx`',
       '`/excel data.xlsx`',
@@ -106,6 +107,24 @@ export async function runLocal(ctx, text, { invoke }) {
   if (action === 'remember') {
     await invoke('remember', { note: arg });
     return t[13] + '.';
+  }
+  if (action === 'compare') {
+    const [left, right, key, column, output] = arg.split('|').map((part) => part.trim());
+    const baseline = left || firstFile;
+    const actual = right || ctx.attachments[1]?.virtualPath;
+    requireThat(baseline && actual && key && column, '/compare plan.xlsx | actual.xlsx | SKU | Amount');
+    const { counts, groups, file } = await invoke('spreadsheet_compare', {
+      baseline: { path: baseline, key, column },
+      actual: { path: actual, key, column },
+      output: output || undefined,
+    });
+    const review = groups - counts.same - counts.changed;
+    const summary = {
+      vi: `Đã đối chiếu **${groups}** mã. Khớp **${counts.same}**, chênh lệch **${counts.changed}**, cần kiểm tra **${review}**.`,
+      en: `Compared **${groups}** keys. **${counts.same}** match, **${counts.changed}** differ, **${review}** need review.`,
+      ja: `**${groups}** 件を照合しました。一致 **${counts.same}** 件、差異 **${counts.changed}** 件、要確認 **${review}** 件。`,
+    };
+    return summary[ctx.settings.language] + (file ? '\n\n' + t[0] + ' `' + file.path + '`.' : '');
   }
   if (action === 'sum') {
     const [path, column, groupBy] = arg.split('|').map((part) => part.trim());

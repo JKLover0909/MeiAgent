@@ -45,7 +45,7 @@ export function createTools(ctx) {
     'conversation_search',
     'Find prior messages in this project only.',
     { query: z.string().min(2).max(200) },
-    ({ query }) => ctx.db.search(ctx.space.id, query),
+    ({ query }) => ctx.db.search(ctx.space.id, query, ctx.scope),
   );
   if (ctx.settings.memory)
     add(
@@ -114,14 +114,15 @@ export function createTools(ctx) {
     const entry = handlers.get(name);
     requireThat(entry, 'Tool unavailable in this mode', 403, 'tool_disabled');
     const args = entry.schema.parse(raw);
-    ctx.emit({ type: 'step', name, path: args.path || args.paths?.[0], status: 'running' });
+    const path = args.path || args.paths?.[0] || args.baseline?.path;
+    ctx.emit({ type: 'step', name, path, status: 'running' });
     let status = 'error';
     try {
       const result = await entry.run(args);
       status = 'done';
       return result;
     } finally {
-      ctx.emit({ type: 'step', name, path: args.path || args.paths?.[0], status });
+      ctx.emit({ type: 'step', name, path, status });
     }
   }
   return { definitions, invoke };

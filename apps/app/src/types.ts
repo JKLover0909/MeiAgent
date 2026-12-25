@@ -57,22 +57,55 @@ export type FileRef = {
 };
 export type Source = FileRef & { label: string; location: string; external?: boolean };
 export type Step = { name: string; status: string; path?: string };
+export type InputEvidence = {
+  path: string;
+  attachmentId?: string;
+  sheet: string;
+  first: number;
+  last: number;
+  used: number;
+  matched: number;
+  nonNumeric: number;
+  missingKeys?: number;
+  duplicateKeys?: number;
+  column?: string;
+  unit?: string;
+};
+export type ComparisonSide = {
+  value: number | null;
+  count: number;
+  lines: number[];
+  unit?: string;
+  mixed?: boolean;
+};
+export type Comparison = {
+  group: string;
+  status: 'same' | 'changed' | 'actual_only' | 'baseline_only' | 'invalid' | 'unit' | 'duplicate';
+  difference?: number;
+  percent?: number | null;
+  baseline: ComparisonSide;
+  actual: ComparisonSide;
+};
 export type Report = {
-  operation: string;
   column?: string;
   groupBy?: string;
   groups: number;
-  results: { group: string; value: number; rows: number }[];
-  evidence: {
-    path: string;
-    sheet: string;
-    first: number;
-    last: number;
-    used: number;
-    matched: number;
-    nonNumeric: number;
-  }[];
-};
+  resultOffset?: number;
+  evidence: InputEvidence[];
+} & (
+  | {
+      operation: 'sum' | 'average' | 'min' | 'max' | 'count' | 'distinct';
+      results: { group: string; value: number; rows: number }[];
+      filters?: { column: string; op: string; value: unknown }[];
+    }
+  | {
+      operation: 'compare';
+      results: Comparison[];
+      duplicates: 'flag' | 'sum';
+      tolerance: number;
+      counts: Record<Comparison['status'], number>;
+    }
+);
 export type Artifact = { path: string; size: number; sha256?: string };
 export type Message = {
   id: string;

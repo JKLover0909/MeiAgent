@@ -4,6 +4,7 @@ import { Workspace } from '../../../packages/workspace/files.mjs';
 import { requireThat, publicError } from '../../../packages/protocol/errors.mjs';
 import { Approvals } from '../../../packages/engine/approvals.mjs';
 import { runAgent } from '../../../packages/engine/agent.mjs';
+import { historyScope, attachmentPath } from '../../../packages/engine/context.mjs';
 
 const request = z
   .object({
@@ -178,15 +179,18 @@ export class Runs {
   async #work(job, payload) {
     const id = payload.thread;
     const thread = this.db.thread(id);
-    const history = this.db.messages(id);
+    const settings = this.settings.current;
+    const scope = historyScope(payload, settings);
+    const history = this.db.messages(id).filter((message) => message.meta.scope === scope);
     const space = new Workspace(this.db, thread.workspace);
     const attachments = payload.attachments.map((fileId) => {
       const { name, bytes } = this.db.attachment(id, fileId);
-      return { id: fileId, name, bytes, virtualPath: 'attachment/' + fileId + '/' + name };
+      return { id: fileId, name, bytes, virtualPath: attachmentPath({ id: fileId, name }) };
     });
     const title = thread.title || payload.text.split('\n')[0].slice(0, 82);
     const { model, mode } = payload;
     const meta = {
+      scope,
       model,
       mode,
       status: 'working',
@@ -198,6 +202,7 @@ export class Runs {
     };
     const inputFiles = attachments.map(({ id, name }) => ({ id, name }));
     const userMeta = {
+      scope,
       model,
       mode,
       attachments: inputFiles,
@@ -218,8 +223,9 @@ export class Runs {
     emit({ type: 'begin', user, answer, title, queue: this.#queues.get(id) || [] });
     const periodic = setInterval(() => this.db.updateMessage(answer.id, answer.content, meta), 2000);
     try {
-      const settings = this.settings.current;
       const ctx = {
+        scope,
+        references: new Map(attachments.map((file) => [file.virtualPath, file])),
         db: this.db,
         settings,
         thread,

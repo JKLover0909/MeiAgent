@@ -45,6 +45,12 @@ The first verified identity binds the managed profile to its email and gateway. 
 - Each conversation runs one task at a time with up to 12 waiting messages. A new message during a pending permission request declines that request. Ctrl+Enter interrupts the running task. Stop clears the remaining queue. Review requests expire after five minutes.
 - A task can use up to 16 model turns and 40 tool calls. Tool outputs and older conversation history are shortened for the model. The local transcript retains the original messages.
 
+## Comparing tables
+
+Use `/compare plan.csv | actual.csv | SKU | Amount` with the identifiers and amounts in the first sheet of each file. Add `| review.xlsx` to export all results and a second sheet of sources. To compare two attachments in message order, use `/compare | | SKU | Amount`. The model tool also accepts different headers, sheet names, filters and header row numbers on each side. Use `@B` to select a column with a duplicate heading.
+
+Keys are case-sensitive and retain leading zeros in text. The comparison flags duplicates by default. The model can request a sum by key when grouping is appropriate. A unit column on each side allows a check for mixed or mismatched units. Missing keys, missing rows and invalid values are reported separately. The percentage equals 100 times the difference divided by the baseline. A zero baseline leaves the percentage empty. Reports show up to 100 keys per page and 10 row references per key on each side. Counts and exports use the complete filtered sheets, up to 10,000 unique keys.
+
 ## Release verification
 
 Packaging creates local files. To prepare a signed feed, choose a new three-part version, put the matching installers in an empty staging directory, and supply the private key path via `MEIAGENT_SIGNING_KEY_FILE`. Run `node scripts/sign-release.mjs STAGING linux-x64=MeiAgent-0.1.0-linux-x86_64.AppImage` using actual artifact names. Include other target platforms in the same command.

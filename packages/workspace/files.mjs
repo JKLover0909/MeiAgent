@@ -57,6 +57,7 @@ export function validPath(path) {
     typeof path === 'string' && path.length > 0 && path.length < 900 && !isAbsolute(path),
     'Use a relative file name',
   );
+  requireThat(!/^attachment\/[a-f\d-]{36}(?:\/|$)/i.test(path), 'Choose a workspace path for this file');
   for (const part of path.split('/')) {
     requireThat(
       part &&

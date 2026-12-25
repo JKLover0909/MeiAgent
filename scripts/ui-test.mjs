@@ -221,6 +221,29 @@ test('Real model settings form, streaming, queue removal, skill selection and st
   await page.locator('.answer').getByText('Đã dừng', { exact: true }).waitFor();
 });
 
+test('Comparing tables links back to the source row and exports all keys after approval', async (t) => {
+  const { page, input, click, folder, done, dialog } = await ui(t);
+  const rows = Array.from({ length: 140 }, (_, i) => 'SKU-' + i + ',' + (i + 1));
+  writeFileSync(join(folder, 'plan.csv'), 'SKU,Amount\n' + rows.join('\n'));
+  rows[139] = 'SKU-139,175';
+  writeFileSync(join(folder, 'actual.csv'), 'SKU,Amount\n' + rows.join('\n'));
+  await input.fill('/compare plan.csv | actual.csv | SKU | Amount | review.xlsx');
+  await input.press('Enter');
+  await page.locator('.approval').waitFor();
+  const report = join(folder, 'review.xlsx');
+  assert(!existsSync(report));
+  await click('Cho phép một lần');
+  await done();
+  const line = page.locator('table.comparison tbody tr').first();
+  await line.getByText('25%', { exact: true }).waitFor();
+  await line.locator('button').last().click();
+  await dialog.locator('tr.cited').getByText('175', { exact: true }).waitFor();
+  const [compared, sources] = await readWorkbook(readFileSync(report));
+  assert.equal(compared.rows.length, 141);
+  assert.equal(compared.rows[1][4], 35);
+  assert.equal(sources.rows[2][1], 'actual.csv');
+});
+
 test('Static HTML preview is isolated, Three.js uses real WebGL and interactive controls', async (t) => {
   const { page, folder, click, modal, escape } = await ui(t);
   writeFileSync(

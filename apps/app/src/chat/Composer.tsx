@@ -31,6 +31,10 @@ function useCommands() {
     ['/read ', t('Đọc tệp', 'Read file', '読み込み')],
     ['/search ', t('Tìm trong tài liệu', 'Search documents', '資料を検索')],
     ['/sum data.xlsx | Amount | Group', t('Tính tổng', 'Sum a column', '合計')],
+    [
+      '/compare plan.xlsx | actual.xlsx | SKU | Amount',
+      t('Đối chiếu hai bảng', 'Compare tables', '表の照合'),
+    ],
     ['/word report.docx\n', t('Văn bản', 'Word file', '文書')],
     ['/excel data.xlsx\n', t('Bảng tính', 'Spreadsheet', '表計算')],
     ['/slides report.pptx\n', t('Trình chiếu', 'Slides', 'スライド')],

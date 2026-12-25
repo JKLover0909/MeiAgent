@@ -5,6 +5,7 @@ import { plainText, preview, searchDocuments } from '../documents/read.mjs';
 import { createWord, createSlides, editOffice } from '../documents/office.mjs';
 import { createWorkbook, editWorkbook, readWorkbook } from '../workbook/sheets.mjs';
 import { calculate, previewSheet } from '../workbook/analysis.mjs';
+import { compareSheets, comparisonSheets } from '../workbook/compare.mjs';
 
 const path = z.string().min(1).max(800);
 const value = z.union([z.string().max(32767), z.number(), z.boolean(), z.null()]);
@@ -31,6 +32,15 @@ const filter = z.object({
   op: z.enum(['eq', 'ne', 'contains', 'gt', 'ge', 'lt', 'le']),
   value,
 });
+const comparisonSource = z.object({
+  path,
+  sheet,
+  key: z.string().min(1),
+  column: z.string().min(1),
+  unit: z.string().min(1).optional(),
+  headerRow: z.number().int().positive().optional(),
+  filters: z.array(filter).max(20).optional(),
+});
 const binary = /\.(?:docx|pptx|xlsx|pdf|png|gif|jpe?g|webp|zip|xls|doc|ppt|tar|gz|ttf|woff2?)$/i;
 
 function checkType(name, allowed) {
@@ -38,11 +48,12 @@ function checkType(name, allowed) {
   requireThat(allowed.includes(extension(name)), 'Expected ' + allowed.join(' or '));
 }
 function sourceFile(ctx, name) {
-  const attachment = ctx.attachments.find((file) => name === file.virtualPath);
-  return attachment ? attachment.bytes : ctx.space.read(name);
+  const attachment = ctx.references.get(name);
+  if (!attachment) return ctx.space.read(name);
+  return attachment.bytes ?? ctx.db.attachment(ctx.thread.id, attachment.id).bytes;
 }
 function source(ctx, path, location) {
-  const attachment = ctx.attachments.find((file) => file.virtualPath === path);
+  const attachment = ctx.references.get(path);
   ctx.emit({
     type: 'source',
     source: attachment
@@ -120,11 +131,11 @@ async function save(ctx, target, bytes, original, detail) {
 }
 
 async function edit(ctx, args, type) {
-  checkType(args.path, ['.' + type]);
+  checkType(ctx.references.get(args.path)?.name ?? args.path, ['.' + type]);
   const bytes = sourceFile(ctx, args.path);
   const target = args.output || args.path;
   checkType(target, ['.' + type]);
-  const inputIsAttachment = ctx.attachments.some((a) => a.virtualPath === args.path);
+  const inputIsAttachment = ctx.references.has(args.path);
   requireThat(!inputIsAttachment || args.output, 'Specify a workspace output for an attachment');
   const existing = target === args.path ? bytes : ctx.space.current(target);
   const result =
@@ -135,7 +146,7 @@ async function edit(ctx, args, type) {
   return { ...saved, changes: result.count };
 }
 async function workbook(ctx, name, sheetName) {
-  const file = ctx.attachments.find((item) => item.virtualPath === name)?.name || name;
+  const file = ctx.references.get(name)?.name || name;
   const ext = extension(file);
   requireThat(['.csv', '.tsv', '.xlsx'].includes(ext), 'Select an XLSX, CSV or TSV file');
   const tabs = await readWorkbook(sourceFile(ctx, name), ext.slice(1));
@@ -170,6 +181,42 @@ async function inspectDocument(ctx, { path, start = 1, limit = 60, render = fals
     : '';
   source(ctx, path, location);
   return { path, total: view.total, units, sheets: view.sheets };
+}
+
+async function presentCalculation(ctx, report, { output, resultOffset = 0 }, makeSheets) {
+  for (const item of report.evidence) {
+    const attachment = ctx.references.get(item.path);
+    if (attachment) item.attachmentId = attachment.id;
+    if (item.first <= item.last) source(ctx, item.path, item.sheet + '!' + item.first + '–' + item.last);
+  }
+  const { results: allResults, ...details } = report;
+  const groups = allResults.length;
+  const results = [];
+  let size = JSON.stringify(details).length;
+  for (const item of allResults.slice(resultOffset, resultOffset + 100)) {
+    size += JSON.stringify(item).length + 1;
+    if (results.length && size > 21500) break;
+    results.push(item);
+  }
+  const end = resultOffset + results.length;
+  const summary = { ...details, groups, resultOffset, nextOffset: end < groups ? end : undefined };
+  ctx.emit({ type: 'calculation', report: { ...summary, results } });
+  let file;
+  if (output) {
+    requireThat(ctx.mode !== 'read', 'Read-only mode');
+    checkType(output, ['.xlsx']);
+    requireThat(
+      !report.evidence.some((item) => item.path.toLowerCase() === output.toLowerCase()),
+      'Use a different name for the result workbook',
+    );
+    const current = ctx.space.current(output);
+    const sheets = makeSheets();
+    const bytes = await createWorkbook({ sheets });
+    file = await save(ctx, output, bytes, current, {
+      sheets: sheets.map((s) => ({ ...s, rows: s.rows.slice(0, 100) })),
+    });
+  }
+  return { file, ...summary, results };
 }
 
 export function addFileTools(add, ctx) {
@@ -218,6 +265,7 @@ export function addFileTools(add, ctx) {
     async (args) => {
       const result = await searchDocuments(ctx.space, args.query, {
         paths: args.paths,
+        resolveAttachment: (name) => (ctx.references.has(name) ? sourceFile(ctx, name) : undefined),
         signal: ctx.signal,
       });
       for (const item of result.matches.slice(0, 12)) source(ctx, item.path, item.label);
@@ -250,10 +298,7 @@ export function addFileTools(add, ctx) {
     (args) => {
       const target = args.output || args.path;
       requireText(target);
-      requireThat(
-        !ctx.attachments.some((file) => file.virtualPath === target),
-        'Specify a workspace output for an attachment',
-      );
+      requireThat(!ctx.references.has(target), 'Specify a workspace output for an attachment');
       const original = sourceFile(ctx, args.path);
       let text = plainText(original);
       for (const { find, replace } of args.replacements) {
@@ -410,9 +455,10 @@ export function addFileTools(add, ctx) {
   );
   add(
     'spreadsheet_calculate',
-    'Aggregate full sheets across files with compatible units. Use actual header names. Optional export to XLSX.',
+    'Aggregate full sheets with compatible units. Use header names or @A addresses. Page with resultOffset=nextOffset. Optional single XLSX export includes all groups.',
     {
       paths: z.array(path).min(1).max(25),
+      resultOffset: z.number().int().min(0).max(10000).optional(),
       sheet,
       column: z.string().optional(),
       groupBy: z.string().optional(),
@@ -429,24 +475,37 @@ export function addFileTools(add, ctx) {
         inputs.push({ path, sheet: tab });
       }
       const report = calculate(inputs, args);
-      for (const item of report.evidence)
-        source(ctx, item.path, item.sheet + '!' + item.first + '–' + item.last);
-      ctx.emit({
-        type: 'calculation',
-        report: { ...report, results: report.results.slice(0, 100), groups: report.results.length },
-      });
-      if (args.output) {
-        requireThat(ctx.mode !== 'read', 'Read-only mode');
-        checkType(args.output, ['.xlsx']);
-        const current = ctx.space.current(args.output);
-        const rows = [
-          [args.groupBy || 'Group', args.operation, 'Rows'],
-          ...report.results.map((r) => [r.group, r.value, r.rows]),
-        ];
-        const bytes = await createWorkbook({ sheets: [{ name: 'Results', rows }] });
-        report.file = await save(ctx, args.output, bytes, current, args);
+      return presentCalculation(ctx, report, args, () => [
+        {
+          name: 'Results',
+          rows: [
+            [args.groupBy || 'Group', args.operation, 'Rows'],
+            ...report.results.map((r) => [r.group, r.value, r.rows]),
+          ],
+        },
+      ]);
+    },
+  );
+  add(
+    'spreadsheet_compare',
+    'Reconcile full tables by key. Report actual minus baseline, percent change, and exceptions. Repeated keys are flagged unless duplicates=sum. Match units. Page with resultOffset=nextOffset. Optional XLSX export includes all keys.',
+    {
+      baseline: comparisonSource,
+      actual: comparisonSource,
+      resultOffset: z.number().int().min(0).max(10000).optional(),
+      duplicates: z.enum(['flag', 'sum']).optional(),
+      tolerance: z.number().nonnegative().optional(),
+      output: path.optional(),
+    },
+    async (args) => {
+      const inputs = [];
+      for (const input of [args.baseline, args.actual]) {
+        ctx.signal.throwIfAborted();
+        const { tab } = await workbook(ctx, input.path, input.sheet);
+        inputs.push({ ...input, sheet: tab });
       }
-      return { ...report, results: report.results.slice(0, 150), groups: report.results.length };
+      const report = compareSheets(inputs[0], inputs[1], args);
+      return presentCalculation(ctx, report, args, () => comparisonSheets(report));
     },
   );
 }

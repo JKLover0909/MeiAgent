@@ -172,16 +172,17 @@ export class Store {
       .all(thread)
       .map((row) => ({ ...row, meta: JSON.parse(row.meta) }));
   }
-  search(workspace, query) {
+  search(workspace, query, scope = null) {
     return this.db
       .prepare(
-        `SELECT t.id, t.title, t.archived,
+        `SELECT t.id, CASE WHEN ? IS NULL THEN t.title ELSE '' END AS title, t.archived,
       substr(m.content,max(1, instr(lower(m.content),lower(?))-45),170) AS snippet
       FROM threads t LEFT JOIN messages m ON t.id=m.thread WHERE t.workspace=?
-      AND (instr(lower(m.content), lower(?)) OR instr(lower(t.title),lower(?)))
+      AND (? IS NULL OR json_extract(m.meta, '$.scope') = ?)
+      AND (instr(lower(m.content), lower(?)) OR (? IS NULL AND instr(lower(t.title),lower(?))))
       GROUP BY t.id ORDER BY t.updated DESC LIMIT 50`,
       )
-      .all(query, workspace, query, query);
+      .all(scope, query, workspace, scope, scope, query, scope, query);
   }
   attach(thread, name, bytes) {
     this.thread(thread);

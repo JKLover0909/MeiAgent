@@ -112,6 +112,79 @@ test('real HTTP model stream assembles split calls, reads source and requests pe
   assert.equal(final.messages.at(-1).meta.sources[0].label, 'data.txt');
 });
 
+test('a follow-up can search a previous attachment only in the same conversation and at the same endpoint', async (t) => {
+  let path;
+  function askForFile(res) {
+    stream(res, [
+      {
+        tool_calls: [
+          {
+            index: 0,
+            id: 'lookup',
+            function: {
+              name: 'document_search',
+              arguments: JSON.stringify({ query: 'sparrow', paths: [path] }),
+            },
+          },
+        ],
+      },
+    ]);
+  }
+  const first = await gateway(t, ({ index, res }) => {
+    if (index === 1 || index === 3) return askForFile(res);
+    stream(res, [{ content: 'Done' }]);
+  });
+  const second = await gateway(t, ({ index, res }) => {
+    if (!index) return askForFile(res);
+    if (index === 1)
+      return stream(res, [
+        {
+          tool_calls: [
+            {
+              index: 0,
+              id: 'prior',
+              function: { name: 'conversation_search', arguments: JSON.stringify({ query: 'violet' }) },
+            },
+          ],
+        },
+      ]);
+    stream(res, [{ content: 'Done' }]);
+  });
+  const { call, until } = await api(t, { MEIAGENT_BASE_URL: first.base, MEIAGENT_MODELS: 'tools' });
+  const workspace = (await call('bootstrap')).initial;
+  const { id: thread } = await call('newThread', { workspace });
+  const file = await call('attach', {
+    thread,
+    name: 'notes.txt',
+    base64: Buffer.from('Line 1\nsparrow 48').toString('base64'),
+  });
+  path = 'attachment/' + file.id + '/notes.txt';
+  const submit = async (id, text, attachments = []) => {
+    await call('run', { thread: id, text, model: 'tools', mode: 'read', attachments });
+    const result = await until(id, (state) => !state.running);
+    const answer = result.messages.at(-1);
+    assert.equal(answer.meta.status, 'done', answer.meta.error?.message);
+    return answer;
+  };
+  await submit(thread, 'violet sample', [file.id]);
+  const answer = await submit(thread, 'Find the next entry.');
+  const previous = JSON.stringify(first.seen[1].body.messages);
+  assert(previous.includes(path));
+  assert(!previous.includes('sparrow 48'));
+  assert.match(first.seen[2].body.messages.at(-1).content, /sparrow 48/);
+  assert.equal(answer.meta.sources[0].attachmentId, file.id);
+  assert.equal(answer.meta.sources[0].location, 'L2');
+  const other = await call('newThread', { workspace });
+  await submit(other.id, 'Try elsewhere');
+  assert(!JSON.stringify(first.seen[4].body.messages).includes('sparrow 48'));
+  await call('preferences', { changes: { baseUrl: second.base } });
+  await submit(thread, 'Next request');
+  assert(!JSON.stringify(second.seen[0].body.messages).includes(file.id));
+  assert(!JSON.stringify(second.seen).includes('sparrow 48'));
+  assert.equal(second.seen[2].body.messages.at(-1).content, '[]');
+  assert.equal((await call('search', { workspace, query: 'violet' })).length, 1);
+});
+
 test('read-only mode cannot execute writes even if the remote model requests one', async (t) => {
   const service = await gateway(t, ({ res, index }) => {
     if (!index)

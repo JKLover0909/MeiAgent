@@ -95,7 +95,11 @@ export async function preview(
 
 const normalize = (value) =>
   value.toLocaleLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
-export async function searchDocuments(space, query, { paths, signal, limit = 25 } = {}) {
+export async function searchDocuments(
+  space,
+  query,
+  { paths, signal, limit = 25, resolveAttachment } = {},
+) {
   const keywords = normalize(query).split(/\s+/).filter(Boolean).slice(0, 12);
   requireThat(keywords.length > 0, 'Enter a search term');
   const matches = [],
@@ -109,7 +113,7 @@ export async function searchDocuments(space, query, { paths, signal, limit = 25 
     visited++;
     try {
       if (imageTypes[extension(path)]) continue;
-      const raw = space.read(path, 12 * 1024 * 1024);
+      const raw = resolveAttachment?.(path) ?? space.read(path, 12 * 1024 * 1024);
       bytesRead += raw.length;
       let units;
       const ext = extension(path);

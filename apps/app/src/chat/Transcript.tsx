@@ -33,6 +33,7 @@ function Steps({ items }: { items: Step[] }) {
     document_search: t('Tìm nội dung', 'Search documents', '資料を検索'),
     spreadsheet_read: t('Đọc bảng tính', 'Read spreadsheet', '表計算を読む'),
     spreadsheet_calculate: t('Tính toán', 'Calculate', '集計'),
+    spreadsheet_compare: t('Đối chiếu', 'Compare tables', '照合'),
     spreadsheet_write: t('Tạo bảng tính', 'Create spreadsheet', '表計算を作成'),
     spreadsheet_edit: t('Sửa bảng tính', 'Edit spreadsheet', '表計算を編集'),
     docx_write: t('Soạn văn bản', 'Create document', '文書を作成'),

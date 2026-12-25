@@ -40,6 +40,7 @@ The local tools profile supports direct commands and document search offline. A 
 | Read a document | `/read meeting.docx` |
 | Search local documents | `/search delivery date` |
 | Group a total by team | `/sum budget.xlsx \| Cost \| Team` |
+| Compare two tables by key and save the report | `/compare plan.xlsx \| actual.xlsx \| SKU \| Amount \| review.xlsx` |
 | Create text, Word or Excel | `/write notes.md`, `/word brief.docx`, `/excel data.xlsx` followed by text or CSV on the next lines |
 | Create slides | `/slides review.pptx` followed by slide titles and points, with `---` on a line between slides |
 | Save a preference | `/remember Use short dates in reports.` |
@@ -49,7 +50,7 @@ The local tools profile supports direct commands and document search offline. A 
 - Review streamed answers, file references, task lists and calculation evidence. Queue a follow-up with Enter, interrupt with Ctrl+Enter, or stop with Escape twice. Ctrl+U attaches files. Drag, drop and paste are supported.
 - Organize conversations by workspace. Use pinned chats, archives, drafts, custom skills and optional notes. The interface supports Vietnamese, English and Japanese.
 - Create DOCX files with headings, lists, tables and charts. Create PPTX with speaker notes and charts. Replace text across formatting runs. Office previews focus on the document contents.
-- Process XLSX, CSV and TSV. Edit cells by address, evaluate common arithmetic formulas, filter rows, group records and export results with references. Unsupported formulas without cached values require review.
+- Process XLSX, CSV and TSV. Edit cells by address, evaluate common arithmetic formulas, filter rows, group records and compare full tables. Click a compared value to review its source row. Unsupported formulas without cached values require review.
 - Extract PDF text and render selected pages. Read local images. Preview Markdown, static HTML and SVG. Explore `.scene.json` 3D layouts in a Three.js viewport with orbit, zoom, measurements and a plan view.
 - Configure local programs and MCP servers with explicit approval. Review proposed changes, save a copy or decline. Recover older versions and deleted files from the local workspace.
 - Connect to a separate Meibook deployment in model settings. The optional `services/meibook` submodule pins its public source. Fetch it with `git submodule update --init services/meibook` when developing that service. The desktop build only needs the API adapter.
